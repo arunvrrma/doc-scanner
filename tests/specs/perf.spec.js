@@ -5,16 +5,28 @@
 // /proc/<pid>/status) of every renderer process, which includes the page's workers. The GPU
 // process is reported too, so pixel memory moved there can't hide.
 //
+// Limits (M2): peak renderer memory <= 300 MB, and time no worse than the base commit's
+// + 20%. The base is the same app at PERF_BASE (default origin/main), extracted with
+// `git archive` and measured in the same job, run for run, so the machine's speed cancels
+// out. Without git or the base commit, the time limit is skipped.
+//
+//   npx playwright test --project=perf          (PERF_RUNS=5 for steadier numbers)
+//
 // The numbers go to .out/perf-chromium.json. docs/perf.md records them per milestone.
 const { test, expect, chromium } = require('@playwright/test');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { fx, OUT } = require('../helpers/app');
+const { serve } = require('../helpers/server');
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'reads Chromium process memory');
 test.skip(() => !fs.existsSync('/proc/self/status'), 'needs Linux /proc');
 
 const RUNS = Number(process.env.PERF_RUNS || 3);
+const MAX_RENDERER_MB = 300;
+const MAX_SLOWDOWN = 1.2;
 const PHOTOS = Array.from({ length: 10 }, (_, i) => fx(i % 2 ? 'page2' : 'page1'));
 const SCENARIOS = [
   { name: 'bw', label: 'defaults: Aadhaar preset, black & white, PDF', look: 'bw' },
@@ -54,29 +66,55 @@ async function measure(url, look, launchOptions) {
 }
 
 const median = xs => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const summarise = runs => ({
+  runs: runs.length,
+  totalMs: median(runs.map(r => r.totalMs)),
+  addMs: median(runs.map(r => r.addMs)),
+  scanMs: median(runs.map(r => r.scanMs)),
+  peakRendererMB: Math.max(...runs.map(r => r.rendererMB)),
+  peakGpuMB: Math.max(...runs.map(r => r.gpuMB)),
+  result: runs[0].info,
+  each: runs.map(({ info: _, ...r }) => r),
+});
+
+/** The base commit's app, served from a temporary copy; null when git can't provide it. */
+let base = null;
+test.beforeAll(async () => {
+  const ref = process.env.PERF_BASE || 'origin/main';
+  const root = path.join(__dirname, '..', '..');
+  let sha;
+  try { sha = execFileSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+  catch { return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scan-a4-base-'));
+  execFileSync('sh', ['-c', `git archive "${sha}" | tar -x -C "${dir}"`], { cwd: root });
+  base = { sha, dir, server: await serve(dir) };
+});
+test.afterAll(async () => {
+  if (!base) return;
+  await base.server.close();
+  fs.rmSync(base.dir, { recursive: true, force: true });
+});
 
 for (const sc of SCENARIOS) {
   test(`perf: 10 pages, ${sc.label}`, async ({ baseURL }, info) => {
-    test.setTimeout(RUNS * 600_000);
-    const runs = [];
-    for (let i = 0; i < RUNS; i++) runs.push(await measure(baseURL, sc.look, info.project.use.launchOptions));
-    const summary = {
-      scenario: sc.label,
-      runs: runs.length,
-      totalMs: median(runs.map(r => r.totalMs)),
-      addMs: median(runs.map(r => r.addMs)),
-      scanMs: median(runs.map(r => r.scanMs)),
-      peakRendererMB: Math.max(...runs.map(r => r.rendererMB)),
-      peakGpuMB: Math.max(...runs.map(r => r.gpuMB)),
-      result: runs[0].info,
-      each: runs.map(({ info: _, ...r }) => r),
-    };
+    test.setTimeout(RUNS * 2 * 600_000);
+    const launch = info.project.use.launchOptions;
+    const head = [], was = [];
+    for (let i = 0; i < RUNS; i++) { // alternate, so a slow patch on the machine hits both
+      if (base) was.push(await measure(base.server.url, sc.look, launch));
+      head.push(await measure(baseURL, sc.look, launch));
+    }
+    const summary = { scenario: sc.label, ...summarise(head) };
+    if (base) summary.base = { commit: base.sha.slice(0, 7), ...summarise(was) };
     console.log(JSON.stringify(summary));
     fs.mkdirSync(OUT, { recursive: true });
     const file = path.join(OUT, 'perf-chromium.json');
     const all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
     all[sc.name] = summary;
     fs.writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
-    expect(summary.peakRendererMB).toBeGreaterThan(0);
+
+    expect(summary.peakRendererMB, 'peak renderer memory (MB)').toBeLessThanOrEqual(MAX_RENDERER_MB);
+    if (!base) { info.annotations.push({ type: 'skipped', description: 'no base commit: time not compared' }); return; }
+    expect(summary.totalMs, `10-page time vs base ${summary.base.totalMs} ms`).toBeLessThanOrEqual(summary.base.totalMs * MAX_SLOWDOWN);
   });
 }

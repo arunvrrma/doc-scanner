@@ -49,3 +49,5 @@ this file at the start of every session.
 - The tests generate their fixtures into `tests/.fixtures/` (git-ignored) with
   `tests/fixtures/generate.py` (Python 3 with Pillow and NumPy).
 - `cd tests && npm run lint:html` validates the HTML.
+- `cd tests && npx playwright test --project=perf` measures a 10-page scan (time and peak
+  renderer memory, against `origin/main`). It is slow, so it has its own project and CI job.

@@ -49,6 +49,8 @@ Once the site is published, open it in the browser and install it so it works of
 - **iPhone (Safari):** **Share** → **Add to Home Screen**.
 - **Windows (Edge):** address bar → **App available** → **Install**.
 
+It needs Chrome or Edge 80 or later, or Safari 16.4 or later (iOS and iPadOS 16.4).
+
 ## How size targeting works
 
 - **Black & white PDFs** are stored as 1-bit lossless images, so they stay crisp and small.
@@ -56,6 +58,9 @@ Once the site is published, open it in the browser and install it so it works of
 - **Greyscale and colour** files are JPEG. For each DPI, from high to low, a binary search
   finds the highest JPEG quality that fits. A higher DPI is kept as long as the quality
   stays at 50% or above, because DPI matters more than quality for readable text.
+- **Several pages:** the search runs on the first page and estimates the whole file from
+  it. Then every other page is made once at the DPI and quality it chose. If the whole
+  file still misses the limit, the search runs again with a corrected estimate.
 - **Minimum sizes**, such as NTA's 50 KB, are reached first by raising the DPI. Only if
   that isn't enough is the file padded: with PDF comments in a PDF, or JPEG comment
   segments in a JPG.
@@ -66,9 +71,11 @@ Once the site is published, open it in the browser and install it so it works of
 ## Develop
 
 There is no build step: the app is `index.html`, `app.css`, the ES modules in `js/`, the
-service worker, the manifest and the icons. `js/main.js` wires up the page; the other
-modules hold the presets, geometry, corner detection, rendering, encoders, PDF writer and
-size targeting.
+service worker, the manifest and the icons. `js/main.js` wires up the page and keeps each
+page as the original photo plus its corners and rotation. `js/pipeline.worker.js` is a
+module worker that decodes, warps, enhances and encodes one page at a time, so a 10-page
+scan needs about as much memory as one page. The other modules hold the presets,
+geometry, corner detection, encoders, PDF writer and size targeting.
 
 Every app file must be listed in `FILES` in `sw.js`, and `VERSION` there must change
 whenever an app file changes. CI checks both (`node tests/check-sw.js`).

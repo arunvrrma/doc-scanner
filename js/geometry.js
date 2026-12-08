@@ -17,7 +17,7 @@ export function quadAspect(q) {
   return w / Math.max(1, h);
 }
 
-/** The whole image, less a 2% margin: the fallback when no document is found. */
+/** The whole image ({width, height}), less a 2% margin: the fallback when no document is found. */
 export function fullQuad(src) { const m = 0.02, W = src.width, H = src.height; return [[W*m, H*m], [W*(1-m), H*m], [W*(1-m), H*(1-m)], [W*m, H*(1-m)]]; }
 
 /** Sorts a quad into tl, tr, br, bl in case handles were crossed. */
@@ -33,6 +33,42 @@ export function orderQuad(q) {
 export function rotateQuadCW(quad, H) {
   const q = quad.map(([x, y]) => [H - y, x]);
   return [q[3], q[0], q[1], q[2]]; // keep tl,tr,br,bl order
+}
+
+/** The quad after its image (w × h) turns rot quarter turns clockwise. */
+export function turnQuad(quad, rot, w, h) {
+  let q = quad, H = h, W = w;
+  for (let k = 0; k < rot; k++) { q = rotateQuadCW(q, H); [W, H] = [H, W]; }
+  return q;
+}
+
+/**
+ * A quad drawn on the image turned rot quarter turns clockwise, in the pixels of the unturned
+ * image (w × h). The corners keep their order, so tl is still the output's top-left.
+ */
+export function unturnQuad(quad, rot, w, h) {
+  let q = quad;
+  for (let k = rot; k > 0; k--) {
+    const H = (k - 1) % 2 ? w : h; // the image's height before the k-th turn
+    q = q.map(([x, y]) => [y, H - x]);
+  }
+  return q;
+}
+
+/** Size of a w × h image after rot quarter turns. */
+export const turnedSize = (w, h, rot) => (rot % 2 ? [h, w] : [w, h]);
+
+/** True when the quad is convex, so the warp only reads pixels inside its bounding box. */
+export function isConvex(q) {
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const [a, b, c] = [q[i], q[(i + 1) % 4], q[(i + 2) % 4]];
+    const z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (!z) return false;
+    if (sign && Math.sign(z) !== sign) return false;
+    sign = Math.sign(z);
+  }
+  return true;
 }
 
 /** Gaussian elimination, n × n. Changes A and b. */

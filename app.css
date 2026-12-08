@@ -32,6 +32,8 @@
   .ok { color:var(--ok); } .bad { color:var(--bad); }
   #busy { display:none; position:fixed; inset:0; background:rgba(255,255,255,.7); z-index:30; align-items:center; justify-content:center; font-weight:600; }
   #busy.on { display:flex; }
+  .busyBox { display:flex; flex-direction:column; align-items:center; gap:12px; }
+  #busy button[hidden], #msg[hidden] { display:none; }
   /* corner editor */
   #editor { display:none; position:fixed; inset:0; background:#111; z-index:20; flex-direction:column; }
   #editor.on { display:flex; }

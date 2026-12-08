@@ -1,63 +1,108 @@
-// Size targeting: walk down a DPI ladder, search the JPEG quality, and pad up to a minimum.
-import { layoutSheets } from './geometry.js';
-import { renderAt } from './pipeline.js';
-import { encodeFiles, canDeflate } from './encode.js';
+// Size targeting, in the pipeline worker: walk down a DPI ladder, search the JPEG quality,
+// and pad up to a minimum.
+//
+// To keep memory flat, the search renders only the first sheet (the sample) and estimates
+// the whole output from it. Then every other sheet is rendered once, at the DPI and quality
+// it chose. If the whole output misses the limit after all, the search runs again with its
+// estimate scaled by the miss, and the other sheets are rendered again. With one sheet the
+// estimate is exact, so nothing is rendered twice.
+import { assemble, canDeflate, dataBytes, outputSize, prepareSheet, previews } from './encode.js';
 
 const DPIS = [300, 250, 200, 150, 120, 100, 85, 72];
 const Q_HI = 0.92, Q_LO = 0.30, Q_OK = 0.5; // prefer more DPI over higher JPEG quality: sharper text
+const RETRIES = 2; // full re-renders allowed when the estimate was too low
 
 /**
- * Byte limits for a preset. Portals differ on 1000 vs 1024: be strict on both ends, and keep
- * a small margin. custom = {min, max} in KB, used by the custom preset.
+ * Renders and encodes the sheets so the largest file fits [minB, maxB] bytes.
+ * opts: {look, fmt, minB, maxB, startDpi, presetQ}. render(item, dpi) returns an item's
+ * ImageData; progress(text) reports each step.
+ * Returns {files:[{blob, ext}], dpi, q (null for 1-bit), padded, previews:[Blob], sheets:[{W, H}],
+ * minB, maxB, fmt, look}.
  */
-export function byteLimits(preset, custom) {
-  let minKB = preset.min || 0, maxKB = preset.max || 0;
-  if (preset.id === 'custom') { minKB = +custom.min || 0; maxKB = +custom.max || 0; }
-  return { maxB: maxKB ? maxKB * 1000 - 1500 : Infinity, minB: minKB ? minKB * 1024 + 1500 : 0 };
-}
-
-/**
- * Renders and encodes the pages so the largest file fits the preset's limits.
- * opts: {preset, custom:{min, max}, look, fit, orient, fmt}; progress(text) reports each step.
- * Returns {files:[{blob, ext}], dpi, q (null for 1-bit), r (rendered sheets), padded?, minB, maxB, fmt, look}.
- */
-export async function makeScan(pages, { preset, custom, look, fit, orient, fmt }, progress = () => {}) {
-  const { minB, maxB } = byteLimits(preset, custom);
-  const sheets = layoutSheets(pages, fit, orient);
+export async function makeScan(sheets, { look, fmt, minB, maxB, startDpi, presetQ }, render, progress = () => {}) {
   const bits = fmt === 'pdf' && look === 'bw' && canDeflate();
-  const startDpi = preset.dpi || 200;
-  const size = fs => Math.max(...fs.map(f => f.blob.size));
-  let best = null; // {files, dpi, q}
-  if (!isFinite(maxB)) {
-    const r = await renderAt(sheets, startDpi, look);
-    best = { files: await encodeFiles(r, fmt, look, preset.q || Q_HI, startDpi, 0), dpi:startDpi, q:preset.q || Q_HI, r };
-  } else {
+  const n = sheets.length, sample = sheets[0], rest = sheets.slice(1);
+  const area = sh => sh.items.reduce((a, it) => a + it.w * it.h, 0);
+  const restShare = rest.reduce((a, sh) => a + area(sh), 0) / area(sample);
+  let factor = 1; // how far the last full render was above the estimate
+
+  /** Estimated size of the largest output file, from the sample's encoding e. */
+  const estimate = e => {
+    if (fmt === 'jpg') return e.jpeg.length * factor; // one file per sheet
+    return (outputSize([sample], [e], fmt) + dataBytes(e) * restShare + 400 * rest.length) * factor;
+  };
+
+  /** Renders the sample at dpi and runs fn on it. */
+  const atDpi = async (dpi, fn) => {
+    progress(n > 1 ? `Page 1 of ${n}: trying ${dpi} DPI` : `Fitting size… trying ${dpi} DPI`);
+    const s = await prepareSheet(sample, dpi, fmt, bits, render);
+    try { return await fn(s); } finally { s.close(); }
+  };
+
+  /** The highest DPI from `from` down, then the highest quality, whose estimate fits maxB. */
+  async function search(from) {
     let fallback = null;
-    for (const dpi of DPIS.filter(d => d <= startDpi)) {
-      progress(`Fitting size… trying ${dpi} DPI`);
-      const r = await renderAt(sheets, dpi, look);
-      if (bits) { const f = await encodeFiles(r, fmt, look, 0, dpi, 0); if (size(f) <= maxB) { best = { files:f, dpi, q:null, r }; break; } fallback = { files:f, dpi, q:null, r }; continue; }
-      const hi = await encodeFiles(r, fmt, look, Q_HI, dpi, 0);
-      if (size(hi) <= maxB) { best = { files:hi, dpi, q:Q_HI, r }; break; }
-      const lo = await encodeFiles(r, fmt, look, Q_LO, dpi, 0);
-      if (size(lo) > maxB) { fallback = { files:lo, dpi, q:Q_LO, r }; continue; }
-      let a = Q_LO, b = Q_HI, got = { files:lo, dpi, q:Q_LO, r };
-      for (let k = 0; k < 6; k++) { const m = (a + b) / 2, f = await encodeFiles(r, fmt, look, m, dpi, 0); if (size(f) <= maxB) { a = m; got = { files:f, dpi, q:m, r }; } else b = m; }
-      if (got.q >= Q_OK) { best = got; break; }
-      if (!fallback || !fallback.ok) fallback = { ...got, ok:true };
+    for (const dpi of DPIS.filter(d => d <= from)) {
+      const r = await atDpi(dpi, async s => {
+        if (bits) { const e = await s.encode(0); return estimate(e) <= maxB ? { best:{ e, dpi, q:null } } : { fallback:{ e, dpi, q:null } }; }
+        const hi = await s.encode(Q_HI);
+        if (estimate(hi) <= maxB) return { best:{ e:hi, dpi, q:Q_HI } };
+        const lo = await s.encode(Q_LO);
+        if (estimate(lo) > maxB) return { fallback:{ e:lo, dpi, q:Q_LO } };
+        let a = Q_LO, b = Q_HI, got = { e:lo, dpi, q:Q_LO };
+        for (let k = 0; k < 6; k++) { const m = (a + b) / 2, e = await s.encode(m); if (estimate(e) <= maxB) { a = m; got = { e, dpi, q:m }; } else b = m; }
+        return got.q >= Q_OK ? { best:got } : { low:got };
+      });
+      if (r.best) return r.best;
+      if (r.fallback) fallback = r.fallback;
+      if (r.low && (!fallback || !fallback.ok)) fallback = { ...r.low, ok:true };
     }
-    if (!best) best = fallback;
+    return fallback;
   }
-  // too small for a minimum? try more detail first, then pad
-  if (minB && size(best.files) < minB) {
+
+  /** Every sheet encoded at the choice's DPI and quality; the sample's encoding is reused. */
+  async function renderAll(choice, pass) {
+    const encs = [choice.e];
+    for (let i = 0; i < rest.length; i++) {
+      progress(`Page ${i + 2} of ${n}` + (pass ? ', again, smaller' : ''));
+      const s = await prepareSheet(rest[i], choice.dpi, fmt, bits, render);
+      try { encs.push(await s.encode(choice.q ?? Q_HI)); } finally { s.close(); }
+    }
+    return encs;
+  }
+
+  let best;
+  if (!isFinite(maxB)) {
+    const q = presetQ || Q_HI;
+    best = { e: await atDpi(startDpi, s => s.encode(q)), dpi:startDpi, q };
+  } else {
+    best = await search(startDpi);
+  }
+  // too small for a minimum? try more detail first (padding comes last)
+  if (minB && estimate(best.e) < minB) {
     for (const dpi of DPIS.filter(d => d > best.dpi).reverse()) {
-      if (size(best.files) >= minB) break;
-      const r = await renderAt(sheets, dpi, look);
-      const f = await encodeFiles(r, fmt, look, Q_HI, dpi, 0);
-      if (size(f) <= maxB) best = { files:f, dpi, q: bits ? null : Q_HI, r }; else break;
+      if (estimate(best.e) >= minB) break;
+      const e = await atDpi(dpi, s => s.encode(Q_HI));
+      if (estimate(e) <= maxB) best = { e, dpi, q: bits ? null : Q_HI }; else break;
     }
-    if (size(best.files) < minB) { best.files = await encodeFiles(best.r, fmt, look, best.q ?? Q_HI, best.dpi, minB); best.padded = true; }
   }
-  best.minB = minB; best.maxB = maxB; best.fmt = fmt; best.look = look;
-  return best;
+
+  let encs = await renderAll(best, 0);
+  for (let k = 1; k <= RETRIES && rest.length && isFinite(maxB); k++) {
+    const size = outputSize(sheets, encs, fmt), est = estimate(best.e);
+    if (size <= maxB || est > maxB) break; // fits, or the search already knew it couldn't
+    factor *= size / est;
+    best = await search(best.dpi);
+    encs = await renderAll(best, k);
+  }
+
+  const padded = !!minB && outputSize(sheets, encs, fmt) < minB;
+  progress('Making previews…');
+  return {
+    files: assemble(sheets, encs, fmt, padded ? minB : 0),
+    dpi: best.dpi, q: best.q, padded,
+    previews: await previews(sheets, encs, fmt),
+    sheets: sheets.map(({ W, H }) => ({ W, H })),
+    minB, maxB, fmt, look,
+  };
 }

@@ -5,7 +5,13 @@ import { MM_PT } from './geometry.js';
  * sheets: [{W, H (mm), items:[{x, y, w, h (mm), enc:{kind:'jpeg'|'bits', w, h, data}}]}].
  * padTo: pad with PDF comment lines up to this many bytes (a portal's minimum size).
  */
-export function buildPdf(sheets, padTo = 0) {
+export const buildPdf = (sheets, padTo = 0) => new Blob(pdfParts(sheets, padTo), { type:'application/pdf' });
+
+/** Size in bytes of the PDF buildPdf would make, without making it. */
+export const pdfSize = (sheets, padTo = 0) => pdfParts(sheets, padTo).reduce((a, b) => a + b.length, 0);
+
+/** The PDF as a list of byte arrays. */
+export function pdfParts(sheets, padTo = 0) {
   const enc = new TextEncoder(), parts = [], offs = []; let pos = 0;
   const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); pos += b.length; };
   push(new Uint8Array([0x25,0x50,0x44,0x46,0x2D,0x31,0x2E,0x34,0x0A,0x25,0xE2,0xE3,0xCF,0xD3,0x0A])); // %PDF-1.4 + binary marker
@@ -39,5 +45,5 @@ export function buildPdf(sheets, padTo = 0) {
   let x = `xref\n0 ${next}\n0000000000 65535 f \n`;
   for (let i = 1; i < next; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
   push(x + `trailer\n<< /Size ${next} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-  return new Blob(parts, { type:'application/pdf' });
+  return parts;
 }
