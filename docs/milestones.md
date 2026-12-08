@@ -130,13 +130,13 @@ nothing.
 ### M1: Split into modules, behaviour unchanged
 Goal: the file layout above, with no visible change.
 
-- [ ] Move `app.js` into `js/*.js` ES modules (`<script type="module">`).
-- [ ] Add golden tests:
+- [x] Move `app.js` into `js/*.js` ES modules (`<script type="module">`).
+- [x] Add golden tests:
       - for each preset × look × format on the fixtures, record the page count, page size
         (595 × 842 pt) and DPI, and check that the size is within limits;
       - the new code must match within tolerance.
-- [ ] `sw.js` `FILES` lists every module.
-- [ ] Add a CI check: every app file is in `FILES`, and `VERSION` changes when any app file
+- [x] `sw.js` `FILES` lists every module.
+- [x] Add a CI check: every app file is in `FILES`, and `VERSION` changes when any app file
       changes.
 
 Accept when: the golden tests pass, the CI file-list check passes, and there are zero CSP
@@ -330,3 +330,13 @@ Accept when: no open issues of severity high or above.
   small deviations: `type="button"` was added to the baseline's buttons so the HTML validates,
   and the Pages step in M8 no longer names the upload action, so the private-terms grep stays
   empty. Open: branch protection (see M0).
+- 2026-12-08 **M1** (modules): `app.js` split into eight ES modules under `js/` with no
+  behaviour change. Golden tests (58 cases: every preset × look × file type, plus two-page,
+  ID-card and keep-shape scans) were recorded on the baseline before the split, Chromium
+  locally and WebKit from the baseline's CI run. The modules reproduce both goldens byte for
+  byte. `tests/check-sw.js` runs in the lint job: every app file is in `FILES`, and `VERSION`
+  changes with any app file (now `v2`). CI is green: Chromium 83 tests, WebKit 82 (+1
+  skipped), `qpdf --check` on 49 PDFs each. Deviations: two modules not in the target list,
+  `js/pipeline.js` (main thread until M2 turns it into the worker) and `js/encode.js` (the
+  encoders); `capture.js` waits for M5. The baseline can't fit a black-and-white JPG under
+  50 KB and says so; the golden records that as a known miss.

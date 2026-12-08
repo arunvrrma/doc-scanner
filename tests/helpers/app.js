@@ -72,6 +72,11 @@ function pdfFacts(buf) {
   };
 }
 
+/** [width, height] of every image XObject in a PDF. */
+function pdfImageSizes(buf) {
+  return [...latin1(buf).matchAll(/\/Subtype \/Image \/Width (\d+) \/Height (\d+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+}
+
 /** Names of PDF keys and markers that would identify a person, device or tool. */
 function pdfMetadataLeaks(buf) {
   const s = latin1(buf);
@@ -105,6 +110,18 @@ function jpegMetadataLeaks(buf) {
   return leaks;
 }
 
+/** [width, height] from the JPEG frame header (SOF0–SOF15, except DHT/JPG/DAC). */
+function jpegFrameSize(buf) {
+  let i = 2;
+  while (i < buf.length) {
+    const marker = buf[i + 1];
+    if (marker >= 0xC0 && marker <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(marker)) return [buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5)];
+    if (marker === 0xDA) break;
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
 /** JFIF density: [units, xDensity, yDensity] */
 function jfifDensity(buf) {
   const app0 = jpegSegments(buf).find(s => s.marker === 0xE0);
@@ -112,4 +129,4 @@ function jfifDensity(buf) {
   return [buf[2 + 2 + 2 + 5 + 2], buf.readUInt16BE(2 + 2 + 2 + 5 + 3), buf.readUInt16BE(2 + 2 + 2 + 5 + 5)];
 }
 
-module.exports = { fx, watch, idle, addPhotos, setOptions, createScan, limits, pdfFacts, pdfMetadataLeaks, jpegSegments, jpegMetadataLeaks, jfifDensity, OUT };
+module.exports = { fx, watch, idle, addPhotos, setOptions, createScan, limits, pdfFacts, pdfMetadataLeaks, jpegSegments, jpegMetadataLeaks, jfifDensity, pdfImageSizes, jpegFrameSize, OUT };

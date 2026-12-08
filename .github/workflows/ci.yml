@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the service worker check compares with the base commit
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -31,6 +33,10 @@ jobs:
         run: npm run lint:html
       - name: Check for private terms
         run: sh tests/check-private-terms.sh
+      - name: Check the service worker's FILES and VERSION
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node tests/check-sw.js "$BASE"
 
   test:
     name: test (${{ matrix.browser }})
@@ -74,6 +80,10 @@ jobs:
           done
           echo "qpdf --check passed on $n PDFs"
           [ "$n" -gt 0 ]
+      - name: Print what the golden tests saw (for re-recording, see tests/specs/golden.spec.js)
+        if: always()
+        working-directory: tests
+        run: node golden/record.js ${{ matrix.browser }} --print || true
 
   gitleaks:
     name: gitleaks
