@@ -19,8 +19,8 @@ this file at the start of every session.
 - **Commits:**
   - Author and committer use `arunvrrma <42537381+arunvrrma@users.noreply.github.com>`.
     Check `git config user.name` and `git config user.email` before the first commit.
-  - No `Claude-Session:` or other trailers that link to private sessions. A
-    `Co-Authored-By: Claude …` line is fine.
+  - No `Claude-Session:` or other trailers that link to private sessions. No
+    `Co-Authored-By` lines either.
   - Messages say what changed and why. They never mention other projects.
 - **Tests:** synthetic fixtures with fake data only. Never commit real documents, real
   photos or screenshots of real documents.
