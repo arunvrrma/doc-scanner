@@ -35,7 +35,18 @@ function serve(dir, port = 0) {
   })));
 }
 
-module.exports = { serve };
+/** Copies the app (sw.js and its FILES) into dir and serves the copy, which a test may change. */
+function serveCopy(dir) {
+  const { readSw } = require('./sw');
+  const root = path.join(__dirname, '..', '..');
+  for (const f of ['sw.js', ...readSw().files.filter(f => f !== './')]) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.copyFileSync(path.join(root, f), path.join(dir, f));
+  }
+  return serve(dir);
+}
+
+module.exports = { serve, serveCopy };
 
 if (require.main === module) {
   serve(process.argv[2], Number(process.argv[3])).then(s => console.log('serving', process.argv[2], 'at', s.url));

@@ -166,15 +166,15 @@ Accept when:
 ### M3: Production PWA
 Goal: installable and offline everywhere it can be.
 
-- [ ] Use the manifest as in the baseline: `id`, name, icons (any and maskable),
+- [x] Use the manifest as in the baseline: `id`, name, icons (any and maskable),
       `display: standalone`, theme, and shortcuts ("Scan ID card", "Aadhaar update").
-- [ ] Service worker:
+- [x] Service worker:
       - cache-first and versioned;
       - "An update is ready — Reload" bar;
       - reloads only on update, never on the first install.
-- [ ] iOS: `apple-touch-icon` and `apple-mobile-web-app-title`. Show a one-time "Share →
+- [x] iOS: `apple-touch-icon` and `apple-mobile-web-app-title`. Show a one-time "Share →
       Add to Home Screen" hint on iOS Safari when the app isn't installed.
-- [ ] Write the kill-switch `sw.js`, which deletes the `scan-a4-*` caches and unregisters,
+- [x] Write the kill-switch `sw.js`, which deletes the `scan-a4-*` caches and unregisters,
       as `tools/kill-switch-sw.js`. Don't deploy it.
 
 Accept when:
@@ -357,6 +357,29 @@ Accept when: no open issues of severity high or above.
   Safari 16.4+ (OffscreenCanvas in workers), and says so on older browsers.
   **Owner to test:** a 10-page colour scan on the lowest-memory phone available (Android
   and iPhone home-screen app), and Cancel during a scan.
+- 2026-12-08 **M3** (production PWA): `tests/specs/install.spec.js` asks Chromium itself (CDP
+  `Page.getInstallabilityErrors` and `Page.getAppManifest`): no errors. Chromium's headless
+  shell reports no errors for anything and Playwright's contexts are incognito, so the check
+  runs the full Chromium (new headless) with a throwaway profile, and a control test with an
+  icon-less manifest proves it catches `manifest-missing-suitable-icon`. The manifest is the
+  baseline's, with `purpose: "any"` and the PNG type spelled out; tests check every icon's
+  size against its file, the 180 px `apple-touch-icon`, `apple-mobile-web-app-title`, and
+  both shortcut URLs offline. The service worker precaches with `cache: 'reload'` (no stale
+  files from the HTTP cache) and is now `v4`; the page also follows a worker already
+  installing when it registers, and checks for an update when the app becomes visible again.
+  The update test now also checks that the first install never reloads and that a waiting
+  version is offered on the next visit. New: a "Tap Share, then Add to Home Screen" hint on
+  iPhone and iPad when not installed (a labelled aside with "Got it"; one `localStorage` flag,
+  nothing else stored), and `tools/kill-switch-sw.js` (not deployed, tested on a copy of the
+  app). CI is green: Chromium 98 tests, WebKit 94 (+4 Chromium-only skipped), `qpdf --check`
+  on 54 PDFs each, perf, lint and gitleaks. Deviations: the hint shows until it is dismissed
+  once, rather than on one visit only; `navigator.standalone` is not in browser-compat-data
+  (Apple-only, feature-detected); manifest shortcuts don't exist on iOS. The Playwright port
+  can be set with `PW_PORT`.
+  **Owner to test:** install on Android Chrome (prompt, maskable icon, both shortcuts) and
+  Windows Edge; on iPhone and iPad, the hint in a Safari tab, "Got it", no hint in the
+  home-screen app, the home-screen icon and title; offline in flight mode; the update bar
+  reaching an installed app resumed from the background.
 - 2026-12-08 **M7** (output and sharing): the result suggests `<preset>-<YYYY-MM-DD>[-n].<ext>`
   (the device's local date, not UTC) in a labelled "File name" field that can be edited
   before saving; the name is made safe for Windows, Android and iOS, and an empty one falls
