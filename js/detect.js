@@ -1,12 +1,13 @@
-// Automatic corner detection: Otsu threshold on a downscaled copy, then the extreme points
-// of the largest bright connected component (the paper on a darker surface).
+// Automatic corner detection, in the pipeline worker: Otsu threshold on a downscaled copy,
+// then the extreme points of the largest bright connected component (the paper on a darker
+// surface).
 import { fullQuad, polyArea } from './geometry.js';
 
 /** The document's quad in src's pixels, or fullQuad(src) when none is found. */
 export function detectQuad(src) {
   const S = 400, s = Math.min(1, S / Math.max(src.width, src.height));
   const w = Math.max(1, Math.round(src.width * s)), h = Math.max(1, Math.round(src.height * s));
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const c = new OffscreenCanvas(w, h);
   const x = c.getContext('2d', { willReadFrequently:true }); x.drawImage(src, 0, 0, w, h);
   const d = x.getImageData(0, 0, w, h).data, n = w * h;
   const g = new Uint8Array(n), hist = new Uint32Array(256);

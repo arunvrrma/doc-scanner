@@ -28,6 +28,7 @@
       <input id="file" type="file" accept="image/*" multiple hidden>
       <div class="muted mt8">One photo per page. Shoot on a dark surface in good light for the best automatic edges.</div>
     </div>
+    <p id="msg" class="bad" role="status" hidden></p>
     <div id="pages"></div>
   </section>
 
@@ -97,7 +98,7 @@
     <button type="button" id="edDone" class="primary">Done</button>
   </div>
 </div>
-<div id="busy">Working…</div>
+<div id="busy"><div class="busyBox"><span id="busyText">Working…</span><button type="button" id="cancel" hidden>Cancel</button></div></div>
 
 <div id="update" role="status" hidden><span>An update is ready.</span><button type="button" id="updateBtn" class="primary">Reload</button></div>
 </body>

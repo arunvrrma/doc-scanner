@@ -24,12 +24,16 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: /perf\.spec\.js/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 412, height: 900 },
         launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
       },
     },
-    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 412, height: 900 } } },
+    { name: 'webkit', testIgnore: /perf\.spec\.js/, use: { ...devices['Desktop Safari'], viewport: { width: 412, height: 900 } } },
+    // Time and memory of a 10-page scan. Slow, and needs the machine to itself: run it alone,
+    // with one worker (CI has a job for it).
+    { name: 'perf', testMatch: /perf\.spec\.js/, fullyParallel: false, use: { ...devices['Desktop Chrome'], viewport: { width: 412, height: 900 } } },
   ],
 });
