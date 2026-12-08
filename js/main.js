@@ -1,7 +1,7 @@
 // UI state and wiring: the page list, corner editor, settings, result and service worker.
 // The pixels are handled in js/pipeline.worker.js; this thread keeps each page as the
 // original photo plus its corners and rotation, and small images to show.
-import { PRESETS, byteLimits } from './presets.js';
+import { PRESETS, byteLimits, defaultStem, cleanStem, fileNames } from './presets.js';
 import { fullQuad, orderQuad, rotateQuadCW, turnQuad, turnedSize } from './geometry.js';
 import { openCamera } from './capture.js';
 
@@ -70,17 +70,30 @@ async function addPhotos(files) {
   } catch (err) { if (!(err instanceof Cancelled)) throw err; }
   stopWorker(); // gives its memory back between jobs
   busy(false); renderPages();
-  if (skipped.length) {
-    const names = skipped.map(n => `“${n}”`).join(', ');
-    note(`Could not read ${names}, so ${skipped.length > 1 ? 'they were' : 'it was'} skipped.` + (pages.length ? ' The other photos were added.' : ''));
-  }
+  if (skipped.length) note(skippedNote(skipped, files, pages.length > 0));
 }
 const fromInput = e => { const files = [...e.target.files]; e.target.value = ''; addPhotos(files); };
 $('file').addEventListener('change', fromInput);
 $('camFile').addEventListener('change', fromInput); // the camera app, when the viewfinder can't run
 $('camBtn').onclick = () => openCamera({ onDone: addPhotos });
 
-function alertMsg(m) { $('result').hidden = false; $('resInfo').textContent = ''; const sp = document.createElement('span'); sp.className = 'bad'; sp.textContent = m; $('resInfo').appendChild(sp); $('resFiles').innerHTML = ''; $('resPreview').innerHTML = ''; }
+/* ---------- photos the browser can't open ---------- */
+// HEIC/HEIF (the default on many phones) decodes only in some browsers, so name it plainly.
+const isHeic = f => /^image\/hei[cf](-sequence)?$/i.test(f.type) || /\.(heic|heif|hif)$/i.test(f.name);
+/** The note for skipped photos: names = the skipped names, files = the File objects chosen. */
+function skippedNote(names, files, othersAdded) {
+  const list = ns => ns.map(n => `“${n}”`).join(', ');
+  const they = ns => ns.length > 1 ? 'they were' : 'it was';
+  const heic = names.filter(n => isHeic(files.find(f => f.name === n) || { type:'', name:n }));
+  const other = names.filter(n => !heic.includes(n));
+  const parts = [];
+  if (heic.length) parts.push(`${list(heic)} ${heic.length > 1 ? 'are HEIC photos' : 'is a HEIC photo'}, a format this browser can't open, so ${they(heic)} skipped. Set the camera to save JPEG instead (on iPhone: Settings → Camera → Formats → Most Compatible), or add a JPEG copy of the photo.`);
+  if (other.length) parts.push(`Could not read ${list(other)}, so ${they(other)} skipped. The file may be damaged, or in a format this browser can't open: JPEG and PNG photos work.`);
+  if (othersAdded) parts.push('The other photos were added.');
+  return parts.join(' ');
+}
+
+function alertMsg(m) { out = null; $('nameBox').hidden = true; $('shareMsg').hidden = true; $('result').hidden = false; $('resInfo').textContent = ''; const sp = document.createElement('span'); sp.className = 'bad'; sp.textContent = m; $('resInfo').appendChild(sp); $('resFiles').innerHTML = ''; $('resPreview').innerHTML = ''; }
 
 /* ---------- page list ---------- */
 function renderPages() {
@@ -182,9 +195,32 @@ $('edDone').onclick = () => {
 };
 window.addEventListener('resize', () => { if (ed) layoutEditor(); });
 
-/* ---------- result ---------- */
+/* ---------- result: file name, Share and Download ---------- */
 const kb = b => b >= 1e6 ? (b / 1048576).toFixed(2) + ' MB' : Math.round(b / 1024) + ' KB';
-function showResult(res) {
+// out: the files of the last scan, {files:[{blob, ext}], ext, fallback (default name stem), links}
+let out = null;
+const currentNames = () => fileNames(cleanStem($('fileName').value, out.ext) || out.fallback, out.ext, out.files.length);
+const asFiles = names => out.files.map((f, i) => new File([f.blob], names[i], { type:f.blob.type }));
+function nameLinks() {
+  currentNames().forEach((name, i) => { const a = out.links[i]; a.download = name; a.textContent = `Download ${name}`; });
+}
+$('fileName').addEventListener('input', () => { if (out) nameLinks(); });
+// show the name that will be used once the user leaves the field
+$('fileName').addEventListener('change', () => { if (out) $('fileName').value = cleanStem($('fileName').value, out.ext) || out.fallback; });
+// Web Share with files: Chrome Android 76, Safari 14, Edge 81 / Chrome 89 desktop (Windows,
+// ChromeOS). canShare says whether this browser will share these files.
+const canShareFiles = files => { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files })); } catch { return false; } };
+function shareFiles() {
+  const msg = $('shareMsg'); msg.hidden = true;
+  const fail = e => {
+    if (e && e.name === 'AbortError') return; // the share sheet was closed
+    msg.textContent = 'Sharing did not work' + (e && e.message ? ` (${e.message})` : '') + '. Use Download instead.'; msg.hidden = false;
+  };
+  // called straight from the click: share() needs the user's tap
+  try { navigator.share({ files: asFiles(currentNames()) }).catch(fail); } catch (e) { fail(e); }
+}
+
+function showResult(res, preset) {
   lastUrls.forEach(u => URL.revokeObjectURL(u)); lastUrls = [];
   $('result').hidden = false;
   const fits = res.files.every(f => f.blob.size <= res.maxB && f.blob.size >= res.minB);
@@ -192,18 +228,28 @@ function showResult(res) {
   const shapes = [...new Set(res.sheets.map(sh => sh.W > sh.H ? 'landscape' : 'portrait'))].join(' + ');
   const detail = `A4 ${shapes} (${shapes === 'landscape' ? '297 × 210' : '210 × 297'} mm), ${res.dpi} DPI` + (res.q != null ? `, JPEG quality ${Math.round(res.q * 100)}%` : ', 1-bit lossless') + (res.padded ? ', padded to the minimum size' : '');
   $('resInfo').innerHTML = `<div class="stat ${fits ? 'ok' : 'bad'}">${res.fmt.toUpperCase()} · ${sizes} ${fits ? '✓ fits' : '✗ could not fit the limit, try Black &amp; white or fewer pages'}</div><div class="muted">${detail}</div>`;
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+
+  // name: <preset>-<YYYY-MM-DD>[-n].<ext>, editable until the file is saved or shared
+  const n = res.files.length, ext = res.files[0].ext;
+  out = { files: res.files, ext, fallback: defaultStem(preset) };
+  $('nameBox').hidden = false; $('shareMsg').hidden = true;
+  $('fileName').value = out.fallback;
+  $('fileExt').textContent = n > 1 ? `-1.${ext} … -${n}.${ext}` : `.${ext}`;
+
+  // Share comes first when the browser can share these files; Download is always there
   const box = $('resFiles'); box.innerHTML = '';
-  res.files.forEach((f, i) => {
-    const name = `scan-${stamp}${res.files.length > 1 ? '-' + (i + 1) : ''}.${f.ext}`;
+  const share = canShareFiles(asFiles(currentNames()));
+  if (share) {
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'share'; b.className = 'primary';
+    b.textContent = n > 1 ? `Share ${n} files` : 'Share';
+    b.onclick = shareFiles; box.appendChild(b);
+  }
+  out.links = res.files.map(f => {
     const u = URL.createObjectURL(f.blob); lastUrls.push(u);
-    const a = document.createElement('a'); a.href = u; a.download = name; a.className = 'btn primary'; a.textContent = `Download ${name}`; box.appendChild(a);
-    if (navigator.canShare && navigator.canShare({ files:[new File([f.blob], name, { type:f.blob.type })] })) {
-      const s = document.createElement('button'); s.textContent = 'Share / Save';
-      s.onclick = () => navigator.share({ files:[new File([f.blob], name, { type:f.blob.type })] }).catch(() => {});
-      box.appendChild(s);
-    }
+    const a = document.createElement('a'); a.href = u; a.className = share ? 'btn' : 'btn primary'; box.appendChild(a);
+    return a;
   });
+  nameLinks();
   // previews, made by the worker from the encoded output
   const pv = $('resPreview'); pv.innerHTML = '';
   for (const b of res.previews) {
@@ -224,7 +270,7 @@ $('go').onclick = async () => {
       fit: radio('fit'), orient: radio('orient'), look: radio('look'), fmt: radio('fmt'),
       minB, maxB, startDpi: preset.dpi || 200, presetQ: preset.q,
     }, text => busy(true, text, true));
-    showResult(res);
+    showResult(res, preset);
   }
   catch (e) { if (!(e instanceof Cancelled)) { console.error(e); alertMsg('Something went wrong: ' + e.message); } }
   stopWorker();
@@ -244,8 +290,16 @@ $('preset').value = 'aadhaar';
 function onPreset() {
   const p = PRESETS.find(x => x.id === $('preset').value);
   $('presetHint').textContent = p.hint || '';
+  showSource(p);
   $('customBox').hidden = p.id !== 'custom';
   if (p.fmt) document.querySelector(`input[name=fmt][value=${p.fmt}]`).checked = true;
+}
+// The source is a link the user may open; the app never fetches it.
+function showSource(p) {
+  const box = $('presetSource'); box.textContent = '';
+  if (!p.source) { box.textContent = 'A general size, not a portal\'s own rule: check what your portal asks for.'; return; }
+  const a = document.createElement('a'); a.href = p.source.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = p.source.name;
+  box.append('Source: ', a, ` (${new URL(p.source.url).hostname}), checked ${p.checked}. Portals change their limits, so check the current notice before you upload.`);
 }
 $('preset').onchange = onPreset; onPreset();
 const fitHints = { fill:'Stretches each photo to a full A4 page. Best for A4 papers and certificates.',

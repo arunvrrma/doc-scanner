@@ -21,6 +21,11 @@
   .field > .lbl { display:block; font-weight:600; font-size:13px; margin-bottom:5px; }
   select, input[type=number] { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; max-width:100%; }
   input[type=number] { width:90px; }
+  /* result: file name, share and download */
+  .nameRow { display:flex; align-items:center; gap:4px; }
+  #fileName { flex:1; min-width:0; font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  #fileExt { white-space:nowrap; }
+  #resFiles .btn { text-decoration:none; overflow-wrap:anywhere; }
   #pages { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-top:10px; }
   .page { border:1px solid var(--line); border-radius:10px; padding:6px; background:#fafafa; text-align:center; }
   .page canvas { max-width:100%; height:auto; display:block; margin:0 auto 6px; border-radius:6px; }
@@ -33,7 +38,7 @@
   #busy { display:none; position:fixed; inset:0; background:rgba(255,255,255,.7); z-index:30; align-items:center; justify-content:center; font-weight:600; }
   #busy.on { display:flex; }
   .busyBox { display:flex; flex-direction:column; align-items:center; gap:12px; }
-  #busy button[hidden], #msg[hidden] { display:none; }
+  #busy button[hidden], #msg[hidden], #shareMsg[hidden] { display:none; }
   /* corner editor */
   #editor { display:none; position:fixed; inset:0; background:#111; z-index:20; flex-direction:column; }
   #editor.on { display:flex; }

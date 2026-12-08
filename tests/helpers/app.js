@@ -39,12 +39,14 @@ async function setOptions(page, o = {}) {
   }
 }
 
-/** Presses Create scan; resolves with the result text and the downloaded files. */
-async function createScan(page, tag) {
+/** Presses Create scan; resolves with the result text and the downloaded files.
+ *  o.name: typed into the file-name field before downloading. */
+async function createScan(page, tag, o = {}) {
   await page.click('#go');
   await page.waitForFunction(() => !document.getElementById('result').hidden && document.querySelector('#resFiles a') && !document.getElementById('busy').classList.contains('on'), null, { timeout: 300_000 });
   const info = (await page.textContent('#resInfo')).trim();
   const fits = (await page.locator('#resInfo .stat.ok').count()) === 1;
+  if (o.name !== undefined) { await page.fill('#fileName', o.name); await page.locator('#fileName').blur(); }
   fs.mkdirSync(OUT, { recursive: true });
   const files = [];
   for (const a of await page.$$('#resFiles a[download]')) {
