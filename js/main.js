@@ -260,9 +260,12 @@ $('fitHint').textContent = fitHints.fill;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(reg => {
     const offer = w => { $('update').hidden = false; $('updateBtn').onclick = () => w.postMessage('skip-waiting'); };
-    // a new version offers itself once installed; the first install (no controller yet) doesn't
-    const track = w => w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); });
-    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting); // installed on an earlier visit
+    // A new version offers itself once installed. It is an update only if a version was
+    // already active when it appeared: on the first install there is none. (Checking for a
+    // controller instead races with clients.claim(), which in WebKit can run before the
+    // 'installed' event reaches this page.)
+    const track = w => { if (!w) return; const update = !!reg.active; w.addEventListener('statechange', () => { if (w.state === 'installed' && update) offer(w); }); };
+    if (reg.waiting && reg.active) offer(reg.waiting); // installed on an earlier visit
     track(reg.installing); // already installing when this page registered
     reg.addEventListener('updatefound', () => track(reg.installing));
     // a home-screen app is often resumed rather than reloaded: look for a new version then too
