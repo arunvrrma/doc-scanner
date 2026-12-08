@@ -54,9 +54,11 @@ test.describe('file names', () => {
     await addPhotos(page, ['page1']);
     await setOptions(page, { preset: 'passport', look: 'bw' });
     let res = await createScan(page, `${info.project.name}-name-edited`, { name: 'Ravi passport: page 1/2.PDF' });
-    expect(res.files.map(f => f.name)).toEqual(['Ravi passport- page 1-2.pdf']);
-    await expect(page.locator('#fileName')).toHaveValue('Ravi passport- page 1-2'); // shown as used
+    await expect(page.locator('#resFiles a[download]')).toHaveAttribute('download', 'Ravi passport- page 1-2.pdf');
     await expect(page.locator('#resFiles a[download]')).toHaveText('Download Ravi passport- page 1-2.pdf');
+    await expect(page.locator('#fileName')).toHaveValue('Ravi passport- page 1-2'); // shown as used
+    // WebKit's download manager turns the spaces into underscores when it saves the file
+    expect(res.files.map(f => f.name.replace(/_/g, ' '))).toEqual(['Ravi passport- page 1-2.pdf']);
 
     // nothing usable left: back to the suggested name
     await page.fill('#fileName', ' ..// ');
