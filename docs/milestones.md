@@ -87,38 +87,42 @@ object-src 'none'; base-uri 'none'; form-action 'none'`, plus
 Goal: a clean, private repository with the current app, a test harness and CI.
 Nothing is public yet.
 
-- [ ] **Owner:** in GitHub → Settings → Emails, turn on "Keep my email addresses private"
+- [x] **Owner:** in GitHub → Settings → Emails, turn on "Keep my email addresses private"
       and "Block command line pushes that expose my email".
-- [ ] **Owner approves**, then: `gh repo create arunvrrma/doc-scanner --private`. It stays
+- [x] **Owner approves**, then: `gh repo create arunvrrma/doc-scanner --private`. It stays
       private until M8.
-- [ ] Set up the local repo:
+- [x] Set up the local repo:
       - `git init -b main` in a new folder;
       - set `user.name` and `user.email` per decision 8 *before* the first commit.
-- [ ] Copy the app as the PWA baseline: `index.html`, `app.css`, `app.js`,
+- [x] Copy the app as the PWA baseline: `index.html`, `app.css`, `app.js`,
       `manifest.webmanifest`, `sw.js`, `icons/`. The baseline is the generated PWA spike,
       which has no `claude:search` meta and no host hooks.
-- [ ] Add these files:
+- [x] Add these files:
       - `LICENSE` (MIT);
       - a public `README.md`: what it is, privacy, presets with sources, install steps per
         platform;
       - `CLAUDE.md` with the "Rules for every session" above;
       - `.gitignore` (test output, `node_modules/`, generated fixtures);
       - `docs/milestones.md` (this file).
-- [ ] Set up `tests/`:
+- [x] Set up `tests/`:
       - `package.json` (dev only: `@playwright/test`, `axe-core`, `html-validate`);
       - a fixture generator: synthetic 12 MP photos of a fake certificate and a fake ID
         card, with skew, dark background, shadow and fake EXIF/GPS;
       - specs for every preset fitting its limits, no requests outside the origin, zero
         CSP violations, offline reload and scan, the SW update prompt, and output
         metadata (no PDF Info/XMP, no JPEG EXIF/GPS).
-- [ ] `.github/workflows/ci.yml` runs on every PR and on `main`:
+- [x] `.github/workflows/ci.yml` runs on every PR and on `main`:
       - `html-validate`;
       - Playwright on Chromium **and WebKit**;
       - `qpdf --check` on the output PDFs;
       - gitleaks on the tree and the history.
-- [ ] One initial commit, then check it: `git log --format='%an %ae %cn %ce%n%B'` shows
+- [x] One initial commit, then check it: `git log --format='%an %ae %cn %ce%n%B'` shows
       only the noreply address and no private links.
-- [ ] Push. Protect `main`: CI required, no force pushes.
+- [ ] Push (done). Protect `main`: CI required, no force pushes.
+      **Blocked:** GitHub's free plan has no branch protection or rulesets on private
+      repositories. Apply it once the owner upgrades, or when the repository goes public in M8.
+      Required checks: `lint`, `test (chromium)`, `test (webkit)`, `gitleaks`; enforce for
+      admins; no force pushes; no deletions.
 
 Accept when: CI is green on Chromium and WebKit, and a grep for private terms returns
 nothing.
@@ -267,6 +271,8 @@ Goal: publish safely.
 - [ ] Size budget in CI: app shell ≤ 100 KB gzipped.
 - [ ] `.github/workflows/pages.yml`: on `main` after CI passes, deploy only the app files
       with GitHub's official Pages upload and deploy actions.
+- [ ] `main` is protected (CI required, no force pushes), if M0 couldn't do it on a private
+      repository.
 - [ ] **Owner:** make the repository public, set Pages → Source to GitHub Actions, and
       enforce HTTPS.
 
@@ -316,3 +322,11 @@ Accept when: no open issues of severity high or above.
 ## Progress
 
 <!-- One dated line per merged milestone, newest last. -->
+
+- 2026-12-08 **M0** (bootstrap): private repository created, one initial commit with only the
+  noreply identity, baseline PWA, docs, Playwright harness and CI. CI is green on Chromium
+  (25 tests) and WebKit (24 tests; the camera spec is Chromium-only), with `qpdf --check` on
+  16 output PDFs, html-validate, gitleaks (history and tree) and the private-terms check. Two
+  small deviations: `type="button"` was added to the baseline's buttons so the HTML validates,
+  and the Pages step in M8 no longer names the upload action, so the private-terms grep stays
+  empty. Open: branch protection (see M0).
