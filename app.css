@@ -1,0 +1,48 @@
+  :root { --fg:#1d1d1f; --muted:#6b6b70; --line:#dcdce0; --bg:#f6f6f7; --card:#fff; --acc:#1f6feb; --ok:#1a7f37; --bad:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+  header { padding:16px 16px 4px; max-width:760px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 2px; }
+  header p { margin:0; color:var(--muted); font-size:13px; }
+  main { max-width:760px; margin:0 auto; padding:8px 12px 40px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:12px 0; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .muted { color:var(--muted); font-size:13px; }
+  button, .btn { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:8px 12px; cursor:pointer; color:var(--fg); }
+  button.primary, .btn.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg label { padding:7px 12px; cursor:pointer; border-right:1px solid var(--line); user-select:none; }
+  .seg label:last-child { border-right:0; }
+  .seg input { display:none; }
+  .seg input:checked + span { color:var(--acc); font-weight:600; }
+  .field { margin:10px 0; }
+  .field > .lbl { display:block; font-weight:600; font-size:13px; margin-bottom:5px; }
+  select, input[type=number] { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; max-width:100%; }
+  input[type=number] { width:90px; }
+  #pages { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-top:10px; }
+  .page { border:1px solid var(--line); border-radius:10px; padding:6px; background:#fafafa; text-align:center; }
+  .page canvas { max-width:100%; height:auto; display:block; margin:0 auto 6px; border-radius:6px; }
+  .page .row { justify-content:center; gap:4px; }
+  .page button { padding:4px 8px; font-size:13px; }
+  #drop { border:2px dashed var(--line); border-radius:10px; padding:18px; text-align:center; }
+  #result img { max-width:100%; border:1px solid var(--line); box-shadow:0 1px 4px rgba(0,0,0,.12); margin:6px 0; background:#fff; }
+  .stat { font-weight:600; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  #busy { display:none; position:fixed; inset:0; background:rgba(255,255,255,.7); z-index:30; align-items:center; justify-content:center; font-weight:600; }
+  #busy.on { display:flex; }
+  /* corner editor */
+  #editor { display:none; position:fixed; inset:0; background:#111; z-index:20; flex-direction:column; }
+  #editor.on { display:flex; }
+  #edWrap { flex:1; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; touch-action:none; }
+  #edCanvas { display:block; }
+  .handle { position:absolute; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; border:3px solid #fff; background:rgba(31,111,235,.55); touch-action:none; cursor:grab; box-shadow:0 0 0 1px #000; }
+  #loupe { position:absolute; width:110px; height:110px; border-radius:50%; border:3px solid #fff; display:none; pointer-events:none; box-shadow:0 2px 8px rgba(0,0,0,.6); }
+  #edBar { padding:10px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center; background:#1c1c1e; }
+  #edBar button { background:#2c2c2e; color:#fff; border-color:#3a3a3c; }
+  #edBar button.primary { background:var(--acc); border-color:var(--acc); }
+  .hint { color:#bbb; font-size:13px; text-align:center; padding:6px; background:#1c1c1e; }
+  .mt4{margin-top:4px} .mt6{margin-top:6px} .mt8{margin-top:8px} .my10{margin:10px 0} .center{text-align:center}
+  #customBox[hidden]{display:none} #update{position:fixed;left:12px;right:12px;bottom:12px;z-index:40;background:#1d1d1f;color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+  #update[hidden]{display:none}

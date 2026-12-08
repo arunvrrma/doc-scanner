@@ -1,0 +1,91 @@
+# Scan to A4
+
+An offline document scanner that runs in the browser. It turns phone photos of documents
+into clean A4 PDFs or JPGs, sized for Indian upload portals.
+
+> Status: under construction. The app works, but it is not published yet.
+
+## Privacy
+
+- **Your photos never leave this device unless you share them.** All processing happens in
+  your browser.
+- The page makes no network requests outside its own origin: no analytics, no CDNs, no web
+  fonts. A strict Content Security Policy enforces this, and the tests check it.
+- Nothing is stored on the device by the app itself. (The service worker caches only the
+  app's own files, so it works offline.)
+- The PDFs and JPGs it produces carry no metadata: no PDF Info or XMP, no JPEG EXIF or GPS.
+  The file name never includes the original photo's name.
+- "Share" hands the file to the app you pick in your phone's share sheet. After that, that
+  app's privacy rules apply.
+
+## Use
+
+1. **Choose photos.** One photo per page. The corners are detected automatically; tap
+   **Corners** to adjust them, with a magnifier.
+2. **Pick an upload requirement, a look and a placement.**
+   - Looks: Black & white, Greyscale or Colour. All three remove shadows.
+   - Placement: Fill page, Keep shape, or ID card size (two cards per A4 sheet, for example
+     Aadhaar front and back).
+   - Orientation: Portrait, Landscape, or Match photo.
+3. **Create scan**, then download or share the PDF or JPG.
+
+## Presets
+
+| Preset | Limit | Source |
+|---|---|---|
+| Aadhaar update | under 2 MB, JPEG/PNG/PDF | [UIDAI FAQ](https://uidai.gov.in/images/doc_update/en/Commonly_Asked_Questions.pdf) |
+| Passport Seva | PDF, under 1 MB, all documents together | [Applicant portal SOP](https://www.eoiprague.gov.in/content/SOP_applicant_portal.docx.pdf) |
+| NTA (NEET/JEE) certificate | PDF, 50 to 300 KB | [NEET UG 2026 documents](https://www.pw.live/news/neet-ug-2026-registration-documents-required-size-format-nta) |
+| Under 500/300/200/100/50 KB, Best quality, Custom | as named | |
+
+Limits were checked in December 2026. Portals change them, so check the current notice
+before you upload.
+
+## Install
+
+Once the site is published, open it in the browser and install it so it works offline.
+
+- **Android (Chrome):** menu → **Install app** (or **Add to Home screen**).
+- **iPhone (Safari):** **Share** → **Add to Home Screen**.
+- **Windows (Edge):** address bar → **App available** → **Install**.
+
+## How size targeting works
+
+- **Black & white PDFs** are stored as 1-bit lossless images, so they stay crisp and small.
+  The DPI is lowered step by step (300, 250, 200, and so on) until the file fits.
+- **Greyscale and colour** files are JPEG. For each DPI, from high to low, a binary search
+  finds the highest JPEG quality that fits. A higher DPI is kept as long as the quality
+  stays at 50% or above, because DPI matters more than quality for readable text.
+- **Minimum sizes**, such as NTA's 50 KB, are reached first by raising the DPI. Only if
+  that isn't enough is the file padded: with PDF comments in a PDF, or JPEG comment
+  segments in a JPG.
+- KB limits are applied strictly: the maximum uses 1 KB = 1000 bytes, the minimum uses
+  1 KB = 1024 bytes, and both keep a small margin.
+- The real DPI is written into the JPG header.
+
+## Develop
+
+There is no build step: the app is `index.html`, `app.css`, `app.js`, the service worker,
+the manifest and the icons.
+
+```bash
+python3 -m http.server 8765 --bind 127.0.0.1   # then open http://127.0.0.1:8765/
+```
+
+Tests live in `tests/` (Playwright, with synthetic fixtures made by
+`tests/fixtures/generate.py`, which needs Python with Pillow and NumPy):
+
+```bash
+cd tests
+npm ci
+npx playwright install chromium     # add --with-deps webkit on CI
+npm test                            # --project=chromium for Chromium only
+npm run lint:html
+```
+
+The build plan is in [`docs/milestones.md`](docs/milestones.md). Contributor and agent rules
+are in [`CLAUDE.md`](CLAUDE.md).
+
+## License
+
+[MIT](LICENSE)

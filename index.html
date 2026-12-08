@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scan to A4</title>
+<meta name="description" content="Offline document scanner: photos to clean A4 PDF or JPG sized for Indian upload portals. Nothing leaves your device.">
+<meta name="theme-color" content="#1f6feb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Scan to A4">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Scan to A4</h1>
+  <p>Turns photos of documents into clean A4 scans sized for Indian portals. Works offline: your photos never leave this device.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Add photos</h2>
+    <div id="drop">
+      <label class="btn primary" for="file">Choose photos</label>
+      <input id="file" type="file" accept="image/*" multiple hidden>
+      <div class="muted mt8">One photo per page. Shoot on a dark surface in good light for the best automatic edges.</div>
+    </div>
+    <div id="pages"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Choose the look and size</h2>
+    <div class="field">
+      <span class="lbl">Upload requirement</span>
+      <select id="preset"></select>
+      <div id="presetHint" class="muted mt4"></div>
+      <div id="customBox" class="row mt6" hidden>
+        Min <input id="cMin" type="number" min="0" value="0"> KB &nbsp; Max <input id="cMax" type="number" min="10" value="500"> KB
+      </div>
+    </div>
+    <div class="field">
+      <span class="lbl">Look</span>
+      <div class="seg" id="look">
+        <label><input type="radio" name="look" value="bw" checked><span>Black &amp; white</span></label>
+        <label><input type="radio" name="look" value="grey"><span>Greyscale</span></label>
+        <label><input type="radio" name="look" value="colour"><span>Colour</span></label>
+      </div>
+    </div>
+    <div class="field">
+      <span class="lbl">Placement on A4</span>
+      <div class="seg" id="fit">
+        <label><input type="radio" name="fit" value="fill" checked><span>Fill page</span></label>
+        <label><input type="radio" name="fit" value="keep"><span>Keep shape</span></label>
+        <label><input type="radio" name="fit" value="card"><span>ID card size</span></label>
+      </div>
+      <div class="muted mt4" id="fitHint"></div>
+    </div>
+    <div class="field" id="orientBox">
+      <span class="lbl">Page orientation</span>
+      <div class="seg" id="orient">
+        <label><input type="radio" name="orient" value="port" checked><span>Portrait</span></label>
+        <label><input type="radio" name="orient" value="land"><span>Landscape</span></label>
+        <label><input type="radio" name="orient" value="auto"><span>Match photo</span></label>
+      </div>
+    </div>
+    <div class="field">
+      <span class="lbl">File type</span>
+      <div class="seg" id="fmt">
+        <label><input type="radio" name="fmt" value="pdf" checked><span>PDF</span></label>
+        <label><input type="radio" name="fmt" value="jpg"><span>JPG</span></label>
+      </div>
+    </div>
+    <button type="button" id="go" class="primary" disabled>Create scan</button>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <h2>3. Your scan</h2>
+    <div id="resInfo"></div>
+    <div id="resFiles" class="row my10"></div>
+    <div id="resPreview"></div>
+  </section>
+
+  <p class="muted center">Install it from the browser menu ("Add to Home screen" or "Install app") to use it offline.</p>
+</main>
+
+<div id="editor">
+  <div class="hint">Drag the four corners onto the document's edges.</div>
+  <div id="edWrap"><canvas id="edCanvas"></canvas><canvas id="loupe" width="110" height="110"></canvas></div>
+  <div id="edBar">
+    <button type="button" id="edAuto">Auto-detect</button>
+    <button type="button" id="edFull">Whole photo</button>
+    <button type="button" id="edRot">Rotate ↻</button>
+    <button type="button" id="edCancel">Cancel</button>
+    <button type="button" id="edDone" class="primary">Done</button>
+  </div>
+</div>
+<div id="busy">Working…</div>
+
+<div id="update" role="status" hidden><span>An update is ready.</span><button type="button" id="updateBtn" class="primary">Reload</button></div>
+</body>
+</html>
