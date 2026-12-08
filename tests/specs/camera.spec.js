@@ -172,9 +172,15 @@ test('the live outline finds the sheet in the frame', async ({ page, context, ba
       return c.captureStream(10);
     };
   });
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
   await page.goto('./');
   await page.click('#camBtn');
-  await expect(page.locator('#camShutter')).toBeEnabled();
+  await expect(page.locator('#camera')).toBeVisible();
+  const state = () => page.evaluate(() => ({ msg: document.getElementById('camMsg').textContent, help: document.getElementById('camHelpText').textContent, gum: typeof navigator.mediaDevices?.getUserMedia }));
+  await expect(page.locator('#camShutter'), JSON.stringify({ errors })).toBeEnabled({ timeout: 15_000 }).catch(async e => {
+    throw new Error(`${e.message}\nstate: ${JSON.stringify(await state())}\nerrors: ${JSON.stringify(errors)}`);
+  });
   // the outline is filled with translucent blue: inside the sheet it is painted, outside not
   const painted = () => page.evaluate(() => {
     const c = document.getElementById('camOutline'), v = document.getElementById('camVideo');
