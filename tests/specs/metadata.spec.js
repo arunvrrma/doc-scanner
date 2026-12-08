@@ -34,5 +34,5 @@ test('file names never contain the name of a source photo', async ({ page }, inf
   await addPhotos(page, ['page1', 'page2']);
   await setOptions(page, { preset: 'k500', look: 'grey', fmt: 'jpg' });
   const res = await createScan(page, `${info.project.name}-names`);
-  for (const f of res.files) expect(f.name).toMatch(/^scan-\d{8}(-\d+)?\.jpg$/);
+  for (const f of res.files) expect(f.name).toMatch(/^under-500kb-\d{4}-\d{2}-\d{2}-[12]\.jpg$/);
 });

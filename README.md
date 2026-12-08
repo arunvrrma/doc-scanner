@@ -14,20 +14,29 @@ into clean A4 PDFs or JPGs, sized for Indian upload portals.
 - Nothing is stored on the device by the app itself. (The service worker caches only the
   app's own files, so it works offline.)
 - The PDFs and JPGs it produces carry no metadata: no PDF Info or XMP, no JPEG EXIF or GPS.
-  The file name never includes the original photo's name.
-- "Share" hands the file to the app you pick in your phone's share sheet. After that, that
-  app's privacy rules apply.
+  The file name never includes the original photo's name: it is the preset and the date,
+  such as `aadhaar-2026-12-08.pdf` (`-1`, `-2` and so on when a scan makes several JPGs), and
+  you can change it before you share or download.
+- **Share** hands the file to the app you pick in your phone's share sheet (Drive, Files,
+  WhatsApp, Gmail and so on). After that, that app's privacy rules apply. The app has no
+  Google Drive or OneDrive connection of its own.
+- The preset sources below are plain links. The app never fetches them; they open only if
+  you tap them.
 
 ## Use
 
 1. **Choose photos.** One photo per page. The corners are detected automatically; tap
-   **Corners** to adjust them, with a magnifier.
+   **Corners** to adjust them, with a magnifier. JPEG and PNG photos work everywhere. HEIC
+   (HEIF) photos open only in browsers that can decode them; when one can't be opened, the
+   app says so and suggests saving JPEG instead.
 2. **Pick an upload requirement, a look and a placement.**
    - Looks: Black & white, Greyscale or Colour. All three remove shadows.
    - Placement: Fill page, Keep shape, or ID card size (two cards per A4 sheet, for example
      Aadhaar front and back).
    - Orientation: Portrait, Landscape, or Match photo.
-3. **Create scan**, then download or share the PDF or JPG.
+3. **Create scan**. Check or change the file name, then **Share** it straight to another
+   app, or **Download** it. Share appears where the browser can share files (and is then
+   the main button); Download is always there.
 
 ## Presets
 
@@ -36,10 +45,10 @@ into clean A4 PDFs or JPGs, sized for Indian upload portals.
 | Aadhaar update | under 2 MB, JPEG/PNG/PDF | [UIDAI FAQ](https://uidai.gov.in/images/doc_update/en/Commonly_Asked_Questions.pdf) |
 | Passport Seva | PDF, under 1 MB, all documents together | [Applicant portal SOP](https://www.eoiprague.gov.in/content/SOP_applicant_portal.docx.pdf) |
 | NTA (NEET/JEE) certificate | PDF, 50 to 300 KB | [NEET UG 2026 documents](https://www.pw.live/news/neet-ug-2026-registration-documents-required-size-format-nta) |
-| Under 500/300/200/100/50 KB, Best quality, Custom | as named | |
+| Under 500/300/200/100/50 KB, Best quality, Custom | as named | general sizes, not a portal's rule |
 
-Limits were checked in December 2026. Portals change them, so check the current notice
-before you upload.
+Limits were checked in December 2026, and the app shows each preset's source and that date
+next to the menu. Portals change them, so check the current notice before you upload.
 
 ## Install
 
@@ -92,6 +101,7 @@ cd tests
 npm ci
 npx playwright install chromium     # add --with-deps webkit on CI
 npm test                            # --project=chromium for Chromium only
+                                    # PW_PORT=<port> to serve on a port other than 8765
 npm run lint:html
 ```
 
