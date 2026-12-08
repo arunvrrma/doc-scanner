@@ -1,0 +1,230 @@
+// Camera viewfinder, torch and batch capture. Frames and photos stay on this device: each
+// shot becomes a Blob that main.js adds to the page list like a chosen photo.
+//
+// The camera runs only while the viewfinder is open and the page is visible: the tracks are
+// stopped when it closes, when the page is hidden (and restarted when it comes back), and on
+// pagehide.
+import { detectQuad } from './detect.js';
+import { fullQuad } from './geometry.js';
+
+const OUTLINE_SIDE = 400;   // longest side of the frame the live outline is detected on
+const OUTLINE_EVERY = 150;  // ms between outline detections (about 6 fps at most)
+const PHOTO_TIMEOUT = 8000; // ms to wait for takePhoto() before using a video frame instead
+
+const $ = id => document.getElementById(id);
+
+let opts = null;      // {onDone(files)} of the open viewfinder, else null
+let stream = null, track = null, imageCapture = null;
+let useFrames = false; // takePhoto() failed once: use video frames for the rest of the session
+let gen = 0;          // bumped on every start and stop, so a late getUserMedia is dropped
+let shots = [];       // Files taken in this session
+let timer = 0, small = null, opener = null, torchOn = false;
+
+/** Explains why the camera could not start, by DOMException name. */
+function explain(err) {
+  switch (err && err.name) {
+    case 'NotAllowedError': case 'SecurityError':
+      return 'Camera access is blocked. To scan with the camera, allow it for this site in the browser settings and try again.';
+    case 'NotFoundError': case 'OverconstrainedError':
+      return 'No camera was found on this device.';
+    case 'NotReadableError': case 'AbortError':
+      return 'The camera could not start. Another app may be using it.';
+    case 'Unsupported':
+      return 'This browser cannot show the camera inside the app.';
+    default:
+      return 'The camera could not start.';
+  }
+}
+
+/** Shows the explanation and the file input that opens the camera app instead. */
+function offerFileInput(err) {
+  $('camHelpText').textContent = explain(err) + ' You can still take a photo with the camera app or choose one.';
+  $('camHelp').hidden = false;
+}
+
+/** Opens the viewfinder. onDone(files) gets the photos taken when it closes. */
+export function openCamera(o) {
+  if (opts) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    offerFileInput({ name: 'Unsupported' });
+    return;
+  }
+  opts = o; shots = []; useFrames = false;
+  opener = document.activeElement;
+  $('camHelp').hidden = true;
+  $('camera').hidden = false;
+  count();
+  $('camera').focus(); // the shutter takes focus once the camera is running
+  start();
+}
+
+/** Closes the viewfinder, stops the camera and hands over the photos taken. */
+export function closeCamera() {
+  if (!opts) return;
+  const { onDone } = opts, files = shots;
+  stop();
+  opts = null; shots = [];
+  $('camera').hidden = true;
+  camMsg('');
+  if (opener && opener.focus) opener.focus();
+  opener = null;
+  onDone(files);
+}
+
+async function start() {
+  stop();
+  const my = ++gen;
+  camMsg('Starting the camera…');
+  let s;
+  try {
+    s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 } }, audio: false });
+  } catch (err) {
+    if (my !== gen) return;
+    closeCamera(); // hands over any photos already taken
+    offerFileInput(err);
+    return;
+  }
+  if (my !== gen) { s.getTracks().forEach(t => t.stop()); return; } // closed or hidden meanwhile
+  stream = s; track = s.getVideoTracks()[0];
+  track.addEventListener('ended', () => { if (track && my === gen) { stop(); camMsg('The camera stopped. Close the camera and open it again.'); } });
+  imageCapture = !useFrames && 'ImageCapture' in window ? new ImageCapture(track) : null;
+  const v = $('camVideo');
+  v.srcObject = s;
+  try { await v.play(); } catch { /* muted + playsinline may play anyway; the outline waits for frames */ }
+  if (my !== gen) return;
+  camMsg('');
+  // the torch, only where the camera says it has one
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  torchOn = false;
+  $('camTorch').hidden = !caps.torch;
+  $('camTorch').setAttribute('aria-pressed', 'false');
+  $('camShutter').disabled = false;
+  const f = document.activeElement;
+  if (f === $('camera') || f === document.body || !f) $('camShutter').focus();
+  outline(my);
+}
+
+/** Stops the tracks, the outline loop and the video. Safe to call at any time. */
+function stop() {
+  gen++;
+  clearTimeout(timer); timer = 0;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null; imageCapture = null;
+  const v = $('camVideo'); v.pause(); v.srcObject = null;
+  if (small) { small.width = small.height = 0; small = null; }
+  clearOutline();
+  $('camTorch').hidden = true;
+  $('camShutter').disabled = true;
+}
+
+const camMsg = m => { $('camMsg').textContent = m; $('camMsg').hidden = !m; };
+
+function count() {
+  const n = shots.length;
+  $('camCount').textContent = n ? `${n} page${n > 1 ? 's' : ''} taken` : 'No pages yet';
+}
+
+/* ---------- live outline ---------- */
+// detectQuad on a copy of the frame about OUTLINE_SIDE px long, drawn over the video.
+function outline(my) {
+  if (my !== gen) return;
+  const v = $('camVideo');
+  if (v.videoWidth && v.readyState >= 2) {
+    const s = OUTLINE_SIDE / Math.max(v.videoWidth, v.videoHeight);
+    const w = Math.round(v.videoWidth * s), h = Math.round(v.videoHeight * s);
+    if (!small || small.width !== w || small.height !== h) small = new OffscreenCanvas(w, h);
+    small.getContext('2d').drawImage(v, 0, 0, w, h);
+    const q = detectQuad(small);
+    drawOutline(found(q, w, h) ? q.map(([x, y]) => [x / w, y / h]) : null);
+  }
+  timer = setTimeout(() => outline(my), OUTLINE_EVERY);
+}
+
+// detectQuad returns the whole-frame quad when it finds no document
+const found = (q, w, h) => fullQuad({ width: w, height: h }).some((p, k) => p[0] !== q[k][0] || p[1] !== q[k][1]);
+
+/** Draws quad (in 0..1 of the frame) over the video, which is letterboxed (object-fit: contain). */
+function drawOutline(q) {
+  const c = $('camOutline'), v = $('camVideo');
+  const W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const x = c.getContext('2d');
+  x.clearRect(0, 0, W, H);
+  if (!q || !v.videoWidth) return;
+  const s = Math.min(W / v.videoWidth, H / v.videoHeight);
+  const dw = v.videoWidth * s, dh = v.videoHeight * s, ox = (W - dw) / 2, oy = (H - dh) / 2;
+  x.fillStyle = 'rgba(31,111,235,.18)'; x.strokeStyle = '#4c9aff'; x.lineWidth = 3;
+  x.beginPath(); q.forEach(([a, b], k) => k ? x.lineTo(ox + a * dw, oy + b * dh) : x.moveTo(ox + a * dw, oy + b * dh));
+  x.closePath(); x.fill(); x.stroke();
+}
+function clearOutline() { const c = $('camOutline'); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+
+/* ---------- taking a photo ---------- */
+// ImageCapture.takePhoto() gives the camera's full still resolution where it exists (Chrome
+// and Edge 60+, Safari 18.4+). Otherwise, or if it fails or hangs, a full video frame is
+// encoded as JPEG. Either way the result is a Blob; nothing full-size is kept here.
+async function grab() {
+  if (imageCapture && !useFrames) {
+    try {
+      const blob = await Promise.race([
+        imageCapture.takePhoto(),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('takePhoto timed out')), PHOTO_TIMEOUT)),
+      ]);
+      if (blob && blob.size && /^image\//.test(blob.type)) return blob;
+    } catch { /* fall through to a video frame */ }
+    useFrames = true;
+  }
+  return frame();
+}
+
+async function frame() {
+  const v = $('camVideo');
+  if (!v.videoWidth) throw new Error('no video frame yet');
+  const c = new OffscreenCanvas(v.videoWidth, v.videoHeight);
+  c.getContext('2d').drawImage(v, 0, 0);
+  try { return await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 }); }
+  finally { c.width = c.height = 0; }
+}
+
+async function shoot() {
+  if (!track || $('camShutter').disabled) return;
+  const my = gen;
+  $('camShutter').disabled = true;
+  camMsg('Hold still…');
+  try {
+    const blob = await grab();
+    if (!opts) return;
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    shots.push(new File([blob], `camera-page-${shots.length + 1}.${ext}`, { type: blob.type || 'image/jpeg' }));
+    count();
+    camMsg('');
+    const view = $('camView'); view.classList.remove('flash'); void view.offsetWidth; view.classList.add('flash');
+  } catch {
+    if (opts) camMsg('That photo could not be taken. Try again.');
+  } finally {
+    if (my === gen && track) $('camShutter').disabled = false;
+  }
+}
+
+async function toggleTorch() {
+  if (!track) return;
+  try {
+    await track.applyConstraints({ advanced: [{ torch: !torchOn }] });
+    torchOn = !torchOn;
+    $('camTorch').setAttribute('aria-pressed', String(torchOn));
+  } catch { camMsg('The torch could not be switched.'); }
+}
+
+/* ---------- wiring ---------- */
+$('camShutter').addEventListener('click', shoot);
+$('camDone').addEventListener('click', closeCamera);
+$('camTorch').addEventListener('click', toggleTorch);
+document.addEventListener('keydown', e => { if (opts && e.key === 'Escape') { e.preventDefault(); closeCamera(); } });
+// never keep the camera on while the page can't be seen
+document.addEventListener('visibilitychange', () => {
+  if (!opts) return;
+  if (document.visibilityState === 'hidden') { stop(); camMsg('Camera paused.'); }
+  else start();
+});
+addEventListener('pagehide', () => { if (opts) stop(); });
+addEventListener('pageshow', e => { if (opts && e.persisted && document.visibilityState === 'visible') start(); });
