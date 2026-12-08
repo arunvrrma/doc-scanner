@@ -229,14 +229,18 @@ Edge webcam.
 ### M6: Page management
 Goal: fix a multi-page document before creating it.
 
-- [ ] Thumbnails with the outline. Reorder by drag (pointer events) and by Move
+- [x] Thumbnails with the outline. Reorder by drag (pointer events) and by Move
       earlier/later buttons.
-- [ ] Rotate, retake (opens the camera for that page), delete with undo.
-- [ ] After capture, the automatic corners are confirmed with one tap, or adjusted in the
+- [x] Rotate, retake (opens the camera for that page), delete with undo.
+- [x] After capture, the automatic corners are confirmed with one tap, or adjusted in the
       editor.
 
 Accept when: Playwright tests for reorder (drag and buttons), rotate, delete/undo and
 retake (fake camera) pass, and keyboard reorder works.
+
+**Owner to test:** dragging by the grip on Android Chrome and in the iPhone home-screen app
+(the page must not scroll while dragging, and must scroll near the top and bottom edges),
+and Retake on both phones.
 
 ### M7: Output and sharing
 Goal: get the file where it needs to go.
@@ -427,3 +431,32 @@ Accept when: no open issues of severity high or above.
   `takePhoto()` on iOS 18.4+, pausing when switching apps), torch on Android, the Edge
   webcam, and the "Take or choose a photo" fallback after denying camera access on Android
   and iPhone.
+- 2026-12-09 **M6** (page management): each page is a card in an ordered list: the
+  thumbnail with the blue outline of its corners, "Page N", and six labelled icon buttons
+  (Move earlier, Rotate, Move later, Corners, Retake, Delete; at least 44 × 44 px at a 360 px
+  width). A grip button on the thumbnail drags the page with pointer events and pointer
+  capture (touch, pen or mouse; with a mouse the whole thumbnail drags); the other cards make
+  way as it moves, the window scrolls near its top and bottom edges, and Escape cancels.
+  Keyboard: the arrow keys on the focused grip move the page by one, Home and End to the
+  ends (its description says so), and the Move buttons work with Enter or Space; the focus
+  stays with the moved page. Rotate turns the page a quarter turn clockwise (thumbnail,
+  corners and output). Retake opens the viewfinder for that page in a single-shot mode
+  ("Retaking page N") that closes after one photo and replaces the page's photo, corners and
+  rotation in place; when the camera can't start, the file-input fallback says "for page N"
+  and replaces that page. Delete keeps up to 20 deleted pages: an Undo bar (focused after a
+  delete) brings back the latest at its old position, then the one before. Camera shots
+  (and retakes) are marked for a check: "Edges OK" confirms the automatic corners with one
+  tap, "Adjust" (or Corners) opens the editor and Done confirms them, and with two or more to
+  check an "All edges OK" bar confirms them all. A `role="status"` region announces moves,
+  rotations, deletes, undo, retakes and confirmations. New `tests/specs/pages.spec.js` (8
+  tests: buttons with the scan following the new order, keyboard, drag by grip and by
+  thumbnail with Escape, rotate with the scan, delete and undo, retake with the fake camera,
+  confirming camera shots, retake through the file input when the camera is blocked).
+  Chromium 125 tests pass locally; goldens unchanged. `sw.js` is `v7`. Deviations: the
+  check of camera shots does not block Create scan (an unchecked page uses its automatic
+  corners); photos chosen from files are not marked for a check; the keyboard reorder is
+  on the grip rather than Alt+arrow (Alt+Left is the browser's Back); retaking resets the
+  page's rotation.
+  **Owner to test:** dragging by the grip on Android Chrome and in the iPhone home-screen app
+  (no page scroll while dragging, scrolling near the edges, a long list), Retake on both
+  phones, and the Undo bar staying in view while scrolling a long list.

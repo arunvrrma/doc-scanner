@@ -8,7 +8,8 @@ import { openCamera } from './capture.js';
 /* ---------- state ---------- */
 // {file, name, w, h (the photo, at most 3200 px, unturned), rot (quarter turns clockwise),
 //  quad:[[x,y]x4] (tl,tr,br,bl, on the turned photo), auto (detected quad, unturned),
-//  thumb (small canvas or ImageBitmap of the turned photo)}
+//  thumb (small canvas or ImageBitmap of the turned photo), check (a camera shot whose
+//  automatic corners are not confirmed yet)}
 const pages = [];
 let lastUrls = [];
 const EDIT_MAX = 2048; // longest side of the photo shown in the corner editor
@@ -52,7 +53,8 @@ const release = im => { if (im && im.close) im.close(); else if (im) im.width = 
 /* ---------- loading photos ---------- */
 // Chosen photos and camera shots take the same path: each Blob goes to the worker, which
 // decodes it, finds the corners and makes a thumbnail. The page keeps the Blob itself.
-async function addPhotos(files) {
+// check: camera shots, whose automatic corners the user confirms or adjusts.
+async function addPhotos(files, { check = false } = {}) {
   if (!files.length) return;
   note('');
   const skipped = [];
@@ -61,7 +63,7 @@ async function addPhotos(files) {
       busy(true, files.length > 1 ? `Reading photo ${i + 1} of ${files.length}…` : 'Reading the photo…', true);
       try {
         const r = await call('load', { file: f });
-        pages.push({ file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb });
+        pages.push({ file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check });
       } catch (err) {
         if (err instanceof Cancelled) throw err;
         skipped.push(f.name);
@@ -72,10 +74,47 @@ async function addPhotos(files) {
   busy(false); renderPages();
   if (skipped.length) note(skippedNote(skipped, files, pages.length > 0));
 }
-const fromInput = e => { const files = [...e.target.files]; e.target.value = ''; addPhotos(files); };
-$('file').addEventListener('change', fromInput);
-$('camFile').addEventListener('change', fromInput); // the camera app, when the viewfinder can't run
-$('camBtn').onclick = () => openCamera({ onDone: addPhotos });
+const fromInput = e => { const files = [...e.target.files]; e.target.value = ''; return files; };
+$('file').addEventListener('change', e => addPhotos(fromInput(e)));
+// the camera app, when the viewfinder can't run: a new page, or the page being retaken
+$('camFile').addEventListener('change', e => {
+  const files = fromInput(e), p = retakeFor;
+  if (p && files.length && pages.includes(p)) { setRetake(null); replacePhoto(p, files[0], false); } else addPhotos(files);
+});
+$('camBtn').onclick = () => { setRetake(null); openCamera({ onDone: files => addPhotos(files, { check: true }) }); };
+
+/* ---------- retake: the camera for one page ---------- */
+// retakeFor is the page being retaken while the viewfinder, or its file-input fallback (when
+// the camera can't start), is offered for it.
+let retakeFor = null;
+function setRetake(p) {
+  retakeFor = p;
+  $('camFileLbl').textContent = p ? `Take or choose a photo for page ${pages.indexOf(p) + 1}` : 'Take or choose a photo';
+}
+function retake(p) {
+  setRetake(p);
+  openCamera({
+    single: true, label: `Retaking page ${pages.indexOf(p) + 1}`,
+    onDone: files => { if (files.length) { setRetake(null); replacePhoto(p, files[0], true); } },
+  });
+}
+/** Puts a new photo in place of page p's, with new automatic corners and no rotation. */
+async function replacePhoto(p, f, check) {
+  note('');
+  busy(true, 'Reading the photo…', true);
+  try {
+    const r = await call('load', { file: f });
+    if (pages.includes(p)) {
+      release(p.thumb);
+      Object.assign(p, { file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check });
+      say(`Page ${pages.indexOf(p) + 1} retaken.`);
+    } else release(r.thumb);
+  } catch (err) {
+    if (!(err instanceof Cancelled)) note(`Could not read the new photo “${f.name}”, so page ${pages.indexOf(p) + 1} was not changed.`);
+  }
+  stopWorker();
+  busy(false); renderPages({ page: p, act: 'retake' });
+}
 
 /* ---------- photos the browser can't open ---------- */
 // HEIC/HEIF (the default on many phones) decodes only in some browsers, so name it plainly.
@@ -96,27 +135,236 @@ function skippedNote(names, files, othersAdded) {
 function alertMsg(m) { out = null; $('nameBox').hidden = true; $('shareMsg').hidden = true; $('result').hidden = false; $('resInfo').textContent = ''; const sp = document.createElement('span'); sp.className = 'bad'; sp.textContent = m; $('resInfo').appendChild(sp); $('resFiles').innerHTML = ''; $('resPreview').innerHTML = ''; }
 
 /* ---------- page list ---------- */
-function renderPages() {
-  const box = $('pages'); box.innerHTML = '';
-  pages.forEach((p, i) => {
-    const d = document.createElement('div'); d.className = 'page';
-    const c = document.createElement('canvas'), t = p.thumb;
-    const s = t.width / turnedSize(p.w, p.h, p.rot)[0];
-    c.width = t.width; c.height = t.height;
-    const x = c.getContext('2d'); x.drawImage(t, 0, 0);
-    x.strokeStyle = '#1f6feb'; x.lineWidth = 3; x.beginPath();
-    p.quad.forEach(([qx, qy], k) => k ? x.lineTo(qx * s, qy * s) : x.moveTo(qx * s, qy * s)); x.closePath(); x.stroke();
-    d.appendChild(c);
-    const lbl = document.createElement('div'); lbl.className = 'muted'; lbl.textContent = 'Page ' + (i + 1); d.appendChild(lbl);
-    const r = document.createElement('div'); r.className = 'row';
-    const mk = (t, fn, title) => { const b = document.createElement('button'); b.textContent = t; b.title = title || t; b.onclick = fn; r.appendChild(b); };
-    mk('Corners', () => openEditor(i), 'Adjust corners');
-    if (i > 0) mk('↑', () => { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; renderPages(); }, 'Move up');
-    mk('✕', () => { release(pages.splice(i, 1)[0].thumb); renderPages(); }, 'Remove');
-    d.appendChild(r); box.appendChild(d);
-  });
-  $('go').disabled = !pages.length;
+// Each page is a card: the thumbnail with its outline, a grip to drag it (or to move it with
+// the arrow keys), and buttons to move it earlier or later, rotate it, adjust its corners,
+// retake it and delete it. Deleted pages come back with Undo, the latest first.
+const cardPage = new WeakMap(); // <li> -> its page
+const undo = [];                // [{page, index}] of deleted pages, the latest last
+const UNDO_MAX = 20;
+
+// one message at a time for screen readers; emptied first so that a repeated one is read again
+let sayTimer = 0;
+const say = m => { clearTimeout(sayTimer); $('pagesLive').textContent = ''; sayTimer = setTimeout(() => { $('pagesLive').textContent = m; }, 100); };
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  earlier: 'M15 5l-7 7 7 7',
+  later: 'M9 5l7 7-7 7',
+  rotate: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M20 4v5h-5',
+  corners: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  retake: 'M3.5 8h3.5l2-3h6l2 3h3.5v11h-17zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+};
+function iconButton(act, label, disabled = false) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.act = act; b.className = act;
+  b.setAttribute('aria-label', label); b.title = label; b.disabled = disabled;
+  const svg = document.createElementNS(SVG_NS, 'svg'); svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(SVG_NS, 'path'); path.setAttribute('d', ICONS[act]);
+  svg.appendChild(path); b.appendChild(svg);
+  return b;
 }
+function textButton(act, text, label) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.act = act; b.textContent = text;
+  b.setAttribute('aria-label', label);
+  return b;
+}
+
+/** The thumbnail with the outline of the corners. */
+function drawThumb(p) {
+  const c = document.createElement('canvas'), t = p.thumb;
+  const s = t.width / turnedSize(p.w, p.h, p.rot)[0];
+  c.width = t.width; c.height = t.height;
+  const x = c.getContext('2d'); x.drawImage(t, 0, 0);
+  x.strokeStyle = '#1f6feb'; x.lineWidth = 3; x.beginPath();
+  p.quad.forEach(([qx, qy], k) => k ? x.lineTo(qx * s, qy * s) : x.moveTo(qx * s, qy * s)); x.closePath(); x.stroke();
+  return c;
+}
+
+/**
+ * Draws the list. focus {page, act}: the control to focus afterwards. Without it, a focused
+ * control in the list keeps the focus on its page.
+ */
+function renderPages(focus) {
+  const box = $('pages');
+  if (!focus && box.contains(document.activeElement)) {
+    const b = document.activeElement.closest('[data-act]'), li = b && b.closest('.page');
+    if (li) focus = { page: cardPage.get(li), act: b.dataset.act };
+  }
+  box.textContent = '';
+  const n = pages.length;
+  pages.forEach((p, i) => {
+    const num = i + 1;
+    const li = document.createElement('li'); li.className = p.check ? 'page check' : 'page';
+    cardPage.set(li, p);
+    const thumb = document.createElement('div'); thumb.className = 'thumb';
+    const c = drawThumb(p);
+    c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${num}, ${p.name}, with the edges found outlined`);
+    const grip = iconButton('grip', `Move page ${num}`);
+    grip.setAttribute('aria-describedby', 'gripHelp'); grip.title = 'Drag to move this page';
+    thumb.append(c, grip);
+    const lbl = document.createElement('div'); lbl.className = 'muted pnum'; lbl.textContent = `Page ${num}`;
+    li.append(thumb, lbl);
+    if (p.check) {
+      const r = document.createElement('div'); r.className = 'checkRow';
+      r.append(textButton('ok', 'Edges OK', `Edges OK on page ${num}`), textButton('adjust', 'Adjust', `Adjust the edges of page ${num}`));
+      li.appendChild(r);
+    }
+    const tools = document.createElement('div'); tools.className = 'tools';
+    tools.append(
+      iconButton('earlier', `Move page ${num} earlier`, i === 0),
+      iconButton('rotate', `Rotate page ${num} clockwise`),
+      iconButton('later', `Move page ${num} later`, i === n - 1),
+      iconButton('corners', `Adjust the corners of page ${num}`),
+      iconButton('retake', `Retake page ${num}`),
+      iconButton('delete', `Delete page ${num}`),
+    );
+    li.appendChild(tools);
+    box.appendChild(li);
+  });
+  $('go').disabled = !n;
+  if (retakeFor) setRetake(pages.includes(retakeFor) ? retakeFor : null); // its number may have changed
+  const unchecked = pages.filter(p => p.check).length;
+  $('checkBar').hidden = unchecked < 2;
+  $('checkText').textContent = `Check the blue outline on the ${unchecked} new pages. Tap Edges OK, or Adjust to move the corners.`;
+  if (focus) focusOn(focus.page, focus.act);
+}
+
+// where the focus goes when the control asked for is gone or disabled
+const FOCUS_NEXT = { earlier: 'later', later: 'earlier', ok: 'corners', adjust: 'corners' };
+function focusOn(p, act) {
+  const li = [...$('pages').children].find(k => cardPage.get(k) === p);
+  if (!li) return;
+  for (let a = act; a; a = FOCUS_NEXT[a]) {
+    const b = li.querySelector(`[data-act="${a}"]`);
+    if (b && !b.disabled) { b.focus(); return; }
+  }
+  li.querySelector('[data-act="grip"]').focus();
+}
+
+function movePage(p, to, act) {
+  const from = pages.indexOf(p);
+  if (to < 0 || to >= pages.length || to === from) return;
+  pages.splice(from, 1); pages.splice(to, 0, p);
+  renderPages(act && { page: p, act });
+  say(`Page ${from + 1} is now page ${to + 1} of ${pages.length}.`);
+}
+function rotatePage(p) {
+  p.quad = rotateQuadCW(p.quad, turnedSize(p.w, p.h, p.rot)[1]);
+  p.rot = (p.rot + 1) % 4;
+  const t = p.thumb; p.thumb = turnCW(t); release(t);
+  renderPages();
+  say(`Page ${pages.indexOf(p) + 1} rotated a quarter turn clockwise.`);
+}
+function deletePage(p) {
+  const index = pages.indexOf(p);
+  pages.splice(index, 1);
+  undo.push({ page: p, index });
+  if (undo.length > UNDO_MAX) release(undo.shift().page.thumb);
+  renderPages(); showUndo();
+  $('undoBtn').focus();
+  say(`Page ${index + 1} deleted. Undo brings it back.`);
+}
+function showUndo() {
+  const last = undo[undo.length - 1];
+  $('undoBar').hidden = !last;
+  if (last) $('undoText').textContent = `Page ${last.index + 1} deleted.`;
+}
+$('undoBtn').onclick = () => {
+  const u = undo.pop(); if (!u) return;
+  const at = Math.min(u.index, pages.length);
+  pages.splice(at, 0, u.page);
+  renderPages(); showUndo();
+  if (undo.length) $('undoBtn').focus(); else focusOn(u.page, 'grip');
+  say(`Page ${at + 1} is back.`);
+};
+const confirmEdges = ps => { ps.forEach(p => { p.check = false; }); renderPages(); };
+$('checkAll').onclick = () => {
+  const ps = pages.filter(p => p.check);
+  confirmEdges(ps);
+  say(`Edges confirmed on ${ps.length} pages.`);
+};
+
+$('pages').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'), li = b && b.closest('.page');
+  if (!li) return;
+  const p = cardPage.get(li), i = pages.indexOf(p);
+  switch (b.dataset.act) {
+    case 'earlier': movePage(p, i - 1, 'earlier'); break;
+    case 'later': movePage(p, i + 1, 'later'); break;
+    case 'rotate': rotatePage(p); break;
+    case 'corners': case 'adjust': openEditor(i); break;
+    case 'retake': retake(p); break;
+    case 'delete': deletePage(p); break;
+    case 'ok': confirmEdges([p]); focusOn(p, 'corners'); say(`Edges confirmed on page ${i + 1}.`); break;
+  }
+});
+// keyboard reorder on the grip: the arrow keys move the page by one, Home and End to the ends
+$('pages').addEventListener('keydown', e => {
+  const g = e.target.closest('[data-act="grip"]');
+  if (!g || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const p = cardPage.get(g.closest('.page')), i = pages.indexOf(p);
+  const to = { ArrowLeft: i - 1, ArrowUp: i - 1, ArrowRight: i + 1, ArrowDown: i + 1, Home: 0, End: pages.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  movePage(p, to, 'grip');
+});
+
+/* ---------- drag to reorder ---------- */
+// Pointer events on the grip (touch, pen and mouse) or, with a mouse, anywhere on the
+// thumbnail. The other cards make way while a page is dragged; only they move in the DOM, so
+// the dragged card keeps its pointer capture. Near the top or bottom of the window it scrolls.
+let drag = null;
+const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+$('pages').addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-act="grip"]') || (e.pointerType === 'mouse' && e.target.closest('.thumb canvas'));
+  if (!el || drag || e.button !== 0) return;
+  const li = el.closest('.page'), r = li.getBoundingClientRect();
+  el.setPointerCapture(e.pointerId);
+  drag = { li, id: e.pointerId, ox: e.clientX - r.left, oy: e.clientY - r.top, x: e.clientX, y: e.clientY, raf: 0 };
+  li.classList.add('dragging');
+  e.preventDefault();
+  drag.raf = requestAnimationFrame(autoScroll);
+});
+$('pages').addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  dragMove();
+});
+function dragMove() {
+  const { li, x, y } = drag;
+  const kids = [...$('pages').children], hit = kids.find(k => k !== li && inside(k.getBoundingClientRect(), x, y));
+  if (hit) {
+    const cur = kids.indexOf(li), t = kids.indexOf(hit);
+    if (t < cur) li.after(...kids.slice(t, cur)); else li.before(...kids.slice(cur + 1, t + 1));
+  }
+  li.style.transform = '';
+  const r = li.getBoundingClientRect();
+  li.style.transform = `translate(${x - drag.ox - r.left}px, ${y - drag.oy - r.top}px)`;
+}
+function autoScroll() {
+  if (!drag) return;
+  const edge = 56, y = drag.y, h = innerHeight;
+  const v = y < edge ? -Math.ceil((edge - y) / 4) : y > h - edge ? Math.ceil((y - h + edge) / 4) : 0;
+  if (v) { scrollBy(0, v); dragMove(); }
+  drag.raf = requestAnimationFrame(autoScroll);
+}
+function endDrag(keep) {
+  const { li, raf } = drag;
+  cancelAnimationFrame(raf); drag = null;
+  li.classList.remove('dragging'); li.style.transform = '';
+  const p = cardPage.get(li), from = pages.indexOf(p);
+  const order = [...$('pages').children].map(k => cardPage.get(k)), to = order.indexOf(p);
+  if (keep && to !== from) {
+    pages.splice(0, pages.length, ...order);
+    renderPages();
+    say(`Page ${from + 1} is now page ${to + 1} of ${pages.length}.`);
+  } else renderPages(); // back to the order of the list
+}
+$('pages').addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) endDrag(true); });
+$('pages').addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) endDrag(false); });
+document.addEventListener('keydown', e => { if (drag && e.key === 'Escape') { e.preventDefault(); endDrag(false); } });
 
 /* ---------- corner editor ---------- */
 // ed.img is the turned photo at up to EDIT_MAX px; ed.W × ed.H is the turned photo's size in
@@ -191,7 +439,8 @@ $('edDone').onclick = () => {
   const p = pages[ed.i];
   for (; p.rot !== ed.rot; p.rot = (p.rot + 1) % 4) { const t = p.thumb; p.thumb = turnCW(t); release(t); }
   p.quad = orderQuad(ed.quad);
-  closeEditor(); renderPages();
+  p.check = false; // the corners were looked at
+  closeEditor(); renderPages({ page: p, act: 'corners' });
 };
 window.addEventListener('resize', () => { if (ed) layoutEditor(); });
 
