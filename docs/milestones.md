@@ -145,17 +145,17 @@ violations.
 ### M2: Memory-safe pipeline in a Worker
 Goal: 10 pages without running out of memory on low-end phones.
 
-- [ ] Keep each page as its original `Blob` plus corners plus rotation. Don't keep
+- [x] Keep each page as its original `Blob` plus corners plus rotation. Don't keep
       full-size canvases on the main thread.
-- [ ] `pipeline.worker.js` takes one page at a time:
+- [x] `pipeline.worker.js` takes one page at a time:
       `createImageBitmap(blob, {imageOrientation:'from-image', resizeWidth…})`,
       `OffscreenCanvas`, warp, enhance, encode. It returns bytes and releases its
       buffers (`width = 0`).
-- [ ] Size targeting: choose the DPI and quality from page 1, or from a downscaled proxy,
+- [x] Size targeting: choose the DPI and quality from page 1, or from a downscaled proxy,
       then render the other pages once. Re-render only if the total misses the limit.
-- [ ] Previews come from the encoded output, at a small size.
-- [ ] Progress ("Page 3 of 10") and a Cancel button.
-- [ ] An unreadable photo is skipped with a message naming it. The rest of the batch
+- [x] Previews come from the encoded output, at a small size.
+- [x] Progress ("Page 3 of 10") and a Cancel button.
+- [x] An unreadable photo is skipped with a message naming it. The rest of the batch
       continues.
 
 Accept when:
@@ -340,3 +340,20 @@ Accept when: no open issues of severity high or above.
   `js/pipeline.js` (main thread until M2 turns it into the worker) and `js/encode.js` (the
   encoders); `capture.js` waits for M5. The baseline can't fit a black-and-white JPG under
   50 KB and says so; the golden records that as a known miss.
+- 2026-12-08 **M2** (worker pipeline): measured first on `main` (`docs/perf.md`: 10 pages,
+  black & white 6.98 s and 1202 MB peak renderer memory, colour 21.62 s and 1467 MB). The
+  page list now keeps each photo as its `File` plus corners and rotation;
+  `js/pipeline.worker.js` (a module worker) decodes, warps, enhances and encodes one page at
+  a time and frees each buffer as soon as it's used. The size search runs on the first sheet
+  and renders the rest once, re-rendering only if the whole file misses. After the change:
+  black & white 7.61 s and 263 MB, colour 11.74 s and 260 MB, against 7.05 s and 21.52 s for
+  the baseline run alongside (+8% and −45%), with the same file size, DPI and quality. All 58 Chromium golden cases are byte-for-byte identical. The new
+  `perf (chromium)` CI job enforces 300 MB and base + 20% against the PR's base commit. New
+  specs cover progress, Cancel, a skipped unreadable photo, previews, rotation and the quad
+  maths. Deviations: `js/pipeline.js` became the worker; `byteLimits` moved to
+  `presets.js`; the B&W threshold uses column sums over a sliding band of rows instead of a
+  full integral image, which gives exact sums and needs far less memory; the worker is
+  stopped between jobs so its memory goes back. The app now needs Chrome or Edge 80+, or
+  Safari 16.4+ (OffscreenCanvas in workers), and says so on older browsers.
+  **Owner to test:** a 10-page colour scan on the lowest-memory phone available (Android
+  and iPhone home-screen app), and Cancel during a scan.
