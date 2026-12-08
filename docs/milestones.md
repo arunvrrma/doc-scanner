@@ -1,0 +1,318 @@
+# Scan to A4: implementation milestones
+
+The build plan for **Scan to A4**: an installable, offline document scanner published from
+`arunvrrma/doc-scanner` at `https://arunvrrma.github.io/doc-scanner/`. It comes from the
+discovery of 2026-12-08 and the owner's decisions below.
+
+This file is meant to live in the new repository as `docs/milestones.md`. Keep it free of
+private references: no personal email, no links to private repositories or chats, no local
+paths.
+
+## Decisions (owner, 2026-12-08)
+
+| # | Decision |
+|---|---|
+| 1 | **Fresh repository with one initial commit.** No history is carried over. |
+| 2 | **MIT license.** |
+| 3 | **OCR is not in the MVP.** It comes in phase 2 as an opt-in download. |
+| 4 | **Share sheet only** (Web Share with files), with download as the fallback. No direct Google Drive or OneDrive APIs. |
+| 5 | **Hindi UI in phase 2.** |
+| 6 | **No build step.** Native ES modules, with CI checks in place of a build. |
+| 7 | **The MVP stores nothing on the device.** Phase 2 adds opt-in recent scans. |
+| 8 | **Commit identity:** `arunvrrma <42537381+arunvrrma@users.noreply.github.com>`. The name is the GitHub handle. |
+
+## Rules for every session
+
+- **One milestone per session and per pull request.** Branch `m<N>-<slug>` from an
+  up-to-date `main`. Open a PR and don't merge it: the owner merges.
+- **Work order:** read this file and `CLAUDE.md`, do the milestone, and make its
+  acceptance tests pass in CI. Then tick the milestone's boxes here in the same PR and add
+  a dated line under [Progress](#progress).
+- **Privacy is the product:**
+  - no network requests outside the app's own origin;
+  - no analytics, no CDNs, no fonts from the web;
+  - documents never leave the device unless the user shares them.
+  - Any change that would break one of these needs the owner's decision first.
+- **Commits:**
+  - Author and committer use the noreply address above.
+  - No `Claude-Session:` or other trailers that link to private sessions. A
+    `Co-Authored-By: Claude …` line is fine.
+  - Messages say what changed and why. They never mention other projects.
+- **Tests:** synthetic fixtures with fake data only. Never commit real documents, real
+  photos or screenshots of real documents.
+- **Browser support:** verify it in MDN browser-compat-data or caniuse before relying on
+  an API. Don't claim something works on a phone unless it was tested on a phone; list it
+  under "Owner to test".
+- **Targets:** Android Chrome and iOS Safari (as a home-screen app) are primary. Windows
+  Edge is secondary.
+
+## Target architecture (MVP)
+
+```
+index.html             app shell; CSP meta; no inline scripts, styles or handlers
+app.css
+js/main.js             UI state and wiring
+js/capture.js          camera viewfinder, torch, batch capture
+js/detect.js           corner detection
+js/geometry.js         homography and quad helpers
+js/pipeline.worker.js  decode, warp, enhance, encode one page at a time (OffscreenCanvas)
+js/pdf.js              PDF writer
+js/size.js             size targeting (DPI ladder, JPEG quality search, padding)
+js/presets.js          upload presets with their sources and the date checked
+sw.js                  VERSION + FILES, cache-first, update prompt
+manifest.webmanifest
+icons/
+tests/                 Playwright specs, fixture generator, helpers
+.github/workflows/     ci.yml (every PR), pages.yml (added in M8)
+docs/milestones.md     this file
+LICENSE  README.md  CLAUDE.md
+```
+
+**CSP** (meta, because GitHub Pages can't set headers):
+`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:;
+connect-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'none';
+object-src 'none'; base-uri 'none'; form-action 'none'`, plus
+`<meta name="referrer" content="no-referrer">`.
+
+**Baseline numbers** (Chromium, laptop, synthetic 12 MP photos):
+
+| Case | Time | Peak renderer memory |
+|---|---|---|
+| 1-page scan | 0.5–0.7 s | 220–380 MB |
+| 10-page scan | 6–10 s | 820–1005 MB |
+
+## MVP milestones
+
+### M0: Bootstrap the repository
+Goal: a clean, private repository with the current app, a test harness and CI.
+Nothing is public yet.
+
+- [ ] **Owner:** in GitHub → Settings → Emails, turn on "Keep my email addresses private"
+      and "Block command line pushes that expose my email".
+- [ ] **Owner approves**, then: `gh repo create arunvrrma/doc-scanner --private`. It stays
+      private until M8.
+- [ ] Set up the local repo:
+      - `git init -b main` in a new folder;
+      - set `user.name` and `user.email` per decision 8 *before* the first commit.
+- [ ] Copy the app as the PWA baseline: `index.html`, `app.css`, `app.js`,
+      `manifest.webmanifest`, `sw.js`, `icons/`. The baseline is the generated PWA spike,
+      which has no `claude:search` meta and no host hooks.
+- [ ] Add these files:
+      - `LICENSE` (MIT);
+      - a public `README.md`: what it is, privacy, presets with sources, install steps per
+        platform;
+      - `CLAUDE.md` with the "Rules for every session" above;
+      - `.gitignore` (test output, `node_modules/`, generated fixtures);
+      - `docs/milestones.md` (this file).
+- [ ] Set up `tests/`:
+      - `package.json` (dev only: `@playwright/test`, `axe-core`, `html-validate`);
+      - a fixture generator: synthetic 12 MP photos of a fake certificate and a fake ID
+        card, with skew, dark background, shadow and fake EXIF/GPS;
+      - specs for every preset fitting its limits, no requests outside the origin, zero
+        CSP violations, offline reload and scan, the SW update prompt, and output
+        metadata (no PDF Info/XMP, no JPEG EXIF/GPS).
+- [ ] `.github/workflows/ci.yml` runs on every PR and on `main`:
+      - `html-validate`;
+      - Playwright on Chromium **and WebKit**;
+      - `qpdf --check` on the output PDFs;
+      - gitleaks on the tree and the history.
+- [ ] One initial commit, then check it: `git log --format='%an %ae %cn %ce%n%B'` shows
+      only the noreply address and no private links.
+- [ ] Push. Protect `main`: CI required, no force pushes.
+
+Accept when: CI is green on Chromium and WebKit, and a grep for private terms returns
+nothing.
+
+### M1: Split into modules, behaviour unchanged
+Goal: the file layout above, with no visible change.
+
+- [ ] Move `app.js` into `js/*.js` ES modules (`<script type="module">`).
+- [ ] Add golden tests:
+      - for each preset × look × format on the fixtures, record the page count, page size
+        (595 × 842 pt) and DPI, and check that the size is within limits;
+      - the new code must match within tolerance.
+- [ ] `sw.js` `FILES` lists every module.
+- [ ] Add a CI check: every app file is in `FILES`, and `VERSION` changes when any app file
+      changes.
+
+Accept when: the golden tests pass, the CI file-list check passes, and there are zero CSP
+violations.
+
+### M2: Memory-safe pipeline in a Worker
+Goal: 10 pages without running out of memory on low-end phones.
+
+- [ ] Keep each page as its original `Blob` plus corners plus rotation. Don't keep
+      full-size canvases on the main thread.
+- [ ] `pipeline.worker.js` takes one page at a time:
+      `createImageBitmap(blob, {imageOrientation:'from-image', resizeWidth…})`,
+      `OffscreenCanvas`, warp, enhance, encode. It returns bytes and releases its
+      buffers (`width = 0`).
+- [ ] Size targeting: choose the DPI and quality from page 1, or from a downscaled proxy,
+      then render the other pages once. Re-render only if the total misses the limit.
+- [ ] Previews come from the encoded output, at a small size.
+- [ ] Progress ("Page 3 of 10") and a Cancel button.
+- [ ] An unreadable photo is skipped with a message naming it. The rest of the batch
+      continues.
+
+Accept when:
+- peak renderer RSS for 10 pages is ≤ 300 MB in the Playwright memory test (Chromium);
+- the 10-page time is no worse than baseline + 20%;
+- the golden tests still pass.
+
+### M3: Production PWA
+Goal: installable and offline everywhere it can be.
+
+- [ ] Use the manifest as in the baseline: `id`, name, icons (any and maskable),
+      `display: standalone`, theme, and shortcuts ("Scan ID card", "Aadhaar update").
+- [ ] Service worker:
+      - cache-first and versioned;
+      - "An update is ready — Reload" bar;
+      - reloads only on update, never on the first install.
+- [ ] iOS: `apple-touch-icon` and `apple-mobile-web-app-title`. Show a one-time "Share →
+      Add to Home Screen" hint on iOS Safari when the app isn't installed.
+- [ ] Write the kill-switch `sw.js`, which deletes the `scan-a4-*` caches and unregisters,
+      as `tools/kill-switch-sw.js`. Don't deploy it.
+
+Accept when:
+- there are no Chromium installability errors (CDP `Page.getInstallabilityErrors`);
+- the offline test passes on Chromium and WebKit;
+- the update test passes.
+
+### M4: Accessibility, touch and dark mode
+Goal: usable by keyboard, screen reader and thumb.
+
+- [ ] "Choose photos" is a real `<button>`. Segmented options use visually hidden but
+      focusable radios, with a visible focus ring.
+- [ ] Every control has a label (`<label for>` for the preset menu). The ↑ and ✕ style
+      buttons get `aria-label`s.
+- [ ] `role="status"` / `aria-live` for the busy, progress, result and error messages.
+- [ ] Corner editor:
+      - `role="dialog"`, focus moves into it and returns afterwards, Escape cancels;
+      - arrow keys nudge the selected corner (Shift for larger steps);
+      - Tab moves between corners.
+- [ ] All interactive targets are ≥ 44 × 44 px at a 360 px width.
+- [ ] Dark mode via `prefers-color-scheme`. Scan previews stay on white.
+
+Accept when:
+- axe reports no serious or critical issues at 360 px and 1000 px, in light and dark
+  mode;
+- a scripted keyboard-only test runs the whole flow from adding photos to downloading;
+- the target-size test passes.
+
+### M5: Camera capture
+Goal: scan without leaving the app.
+
+- [ ] Viewfinder:
+      - `getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:3840}}})`;
+      - a live edge outline from `detect.js` on a downscaled frame, at 5–10 fps;
+      - a shutter button.
+- [ ] Capture with `ImageCapture.takePhoto()` where available, falling back to a full video
+      frame. Store it as a `Blob`.
+- [ ] Batch mode: keep shooting pages with a page counter. Done returns to the page list.
+- [ ] Torch toggle only when `getCapabilities().torch` is true.
+- [ ] Permission denied or no camera: explain it and offer the file input
+      (`accept="image/*"`, `capture="environment"`).
+- [ ] Stop the camera tracks whenever the viewfinder closes or the page is hidden.
+
+Accept when:
+- the Playwright test with Chromium's fake camera captures 3 pages into a scan;
+- there are no CSP violations;
+- tracks are stopped after closing.
+
+**Owner to test:** the viewfinder in the iPhone home-screen app, torch on Android, the
+Edge webcam.
+
+### M6: Page management
+Goal: fix a multi-page document before creating it.
+
+- [ ] Thumbnails with the outline. Reorder by drag (pointer events) and by Move
+      earlier/later buttons.
+- [ ] Rotate, retake (opens the camera for that page), delete with undo.
+- [ ] After capture, the automatic corners are confirmed with one tap, or adjusted in the
+      editor.
+
+Accept when: Playwright tests for reorder (drag and buttons), rotate, delete/undo and
+retake (fake camera) pass, and keyboard reorder works.
+
+### M7: Output and sharing
+Goal: get the file where it needs to go.
+
+- [ ] Share comes first. "Share" (Web Share with files) is the primary button when
+      `navigator.canShare({files})` is true; Download is always offered.
+- [ ] File-naming template: `<preset>-<YYYY-MM-DD>[-n].<ext>`, editable before saving.
+- [ ] Wording everywhere: "Your photos never leave this device unless you share them."
+- [ ] A clear message for photo formats the browser can't decode, such as HEIC on some
+      platforms.
+- [ ] Every preset shows its source and "checked December 2026".
+
+Accept when:
+- the naming test passes;
+- a share-button test passes with a stubbed `navigator.share`;
+- all golden tests are green.
+
+**Owner to test:** Share → Drive, Files, WhatsApp and Gmail on Android and iPhone with a
+5 MB PDF.
+
+### M8: Go public (owner gate)
+Goal: publish safely.
+
+- [ ] Every item on the pre-publish checklist is ticked in the PR:
+      - only the noreply address in the history;
+      - gitleaks clean;
+      - no private terms;
+      - fixtures synthetic;
+      - metadata tests pass;
+      - LICENSE present;
+      - README wording matches the behaviour.
+- [ ] Size budget in CI: app shell ≤ 100 KB gzipped.
+- [ ] `.github/workflows/pages.yml`: on `main` after CI passes, deploy only the app files
+      with GitHub's official Pages upload and deploy actions.
+- [ ] **Owner:** make the repository public, set Pages → Source to GitHub Actions, and
+      enforce HTTPS.
+
+Accept when: the site loads at `https://arunvrrma.github.io/doc-scanner/`, and the
+Playwright smoke test against the live URL passes (offline, no third-party requests).
+
+### M9: Phone test round and 1.0.0
+Goal: proven on real devices.
+
+- [ ] The owner runs the test list below on Android, iPhone and Windows and files issues.
+- [ ] Fix the issues. Tag `v1.0.0`. Write the release notes.
+
+**Phone test list:**
+- install on all three platforms;
+- offline in flight mode;
+- camera and torch;
+- a 10-page colour scan on the lowest-memory phone available;
+- share to Drive, Files, WhatsApp and Gmail;
+- shortcuts;
+- HEIC photos;
+- an upload to each portal where possible without submitting real data.
+
+Accept when: no open issues of severity high or above.
+
+## Phase 2 (after 1.0.0, one milestone each)
+
+- **P1 OCR and searchable PDF:**
+  - self-hosted Tesseract.js 7 (`eng+hin`, best_int), lazy-loaded behind "Make
+    searchable (downloads about 6 MB once)";
+  - never in the precache;
+  - the text-only layer merged under the page images;
+  - LICENSE/NOTICE in `vendor/`.
+- **P2 Share Target:** receive photos shared from the gallery or camera (POST +
+  service-worker handler). Android Chrome and desktop only.
+- **P3 PDF import:** pdf.js 6.x, lazy-loaded.
+- **P4 Redaction and watermark:** black boxes burned in, and a "copy" watermark.
+- **P5 Recent scans (opt-in):**
+  - off by default;
+  - capped at 20 scans or 200 MB;
+  - "Clear all";
+  - `navigator.storage.persist()` requested when turned on.
+- **P6 Hindi UI:** a strings table, a language switch, system Devanagari fonts.
+- **P7 Better edge detection** for light backgrounds and low contrast (own code, not
+  OpenCV.js).
+- **P8 Auto-capture when steady**, and Screen Wake Lock during long scans.
+
+## Progress
+
+<!-- One dated line per merged milestone, newest last. -->

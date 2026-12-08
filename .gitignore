@@ -1,0 +1,6 @@
+node_modules/
+# Playwright and test output
+tests/.out/
+tests/test-results/
+# Generated fixtures: synthetic, but regenerated on every run
+tests/.fixtures/

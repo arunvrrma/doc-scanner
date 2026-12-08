@@ -1,0 +1,15 @@
+{
+  "name": "scan-to-a4-tests",
+  "private": true,
+  "description": "Dev-only test tooling. The app itself has no dependencies and no build step.",
+  "scripts": {
+    "test": "playwright test",
+    "lint:html": "html-validate --config .htmlvalidate.json ../index.html",
+    "check:private-terms": "sh check-private-terms.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "axe-core": "^4.14.1",
+    "html-validate": "^11.27.0"
+  }
+}
