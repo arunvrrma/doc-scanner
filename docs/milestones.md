@@ -241,13 +241,13 @@ retake (fake camera) pass, and keyboard reorder works.
 ### M7: Output and sharing
 Goal: get the file where it needs to go.
 
-- [ ] Share comes first. "Share" (Web Share with files) is the primary button when
+- [x] Share comes first. "Share" (Web Share with files) is the primary button when
       `navigator.canShare({files})` is true; Download is always offered.
-- [ ] File-naming template: `<preset>-<YYYY-MM-DD>[-n].<ext>`, editable before saving.
-- [ ] Wording everywhere: "Your photos never leave this device unless you share them."
-- [ ] A clear message for photo formats the browser can't decode, such as HEIC on some
+- [x] File-naming template: `<preset>-<YYYY-MM-DD>[-n].<ext>`, editable before saving.
+- [x] Wording everywhere: "Your photos never leave this device unless you share them."
+- [x] A clear message for photo formats the browser can't decode, such as HEIC on some
       platforms.
-- [ ] Every preset shows its source and "checked December 2026".
+- [x] Every preset shows its source and "checked December 2026".
 
 Accept when:
 - the naming test passes;
@@ -357,3 +357,27 @@ Accept when: no open issues of severity high or above.
   Safari 16.4+ (OffscreenCanvas in workers), and says so on older browsers.
   **Owner to test:** a 10-page colour scan on the lowest-memory phone available (Android
   and iPhone home-screen app), and Cancel during a scan.
+- 2026-12-08 **M7** (output and sharing): the result suggests `<preset>-<YYYY-MM-DD>[-n].<ext>`
+  (the device's local date, not UTC) in a labelled "File name" field that can be edited
+  before saving; the name is made safe for Windows, Android and iOS, and an empty one falls
+  back to the suggestion. "Share" (Web Share with files: Chrome Android 76, Safari and iOS
+  14, Edge 81 and Chrome 89 on Windows, per MDN browser-compat-data) is the first and
+  primary button when `navigator.canShare({files})` accepts the files; the Download links
+  are always there and become primary without it. A closed share sheet is not an error;
+  other share failures say to use Download. The privacy sentence is in the header, the page
+  description and next to the result. Photos the browser can't decode are still skipped,
+  and HEIC/HEIF ones (by type or extension) are now named as such, with how to save JPEG
+  instead. The three portal presets show their source as a link the user may open (the app
+  never fetches it) and "checked December 2026". New `tests/specs/output.spec.js` (12 tests:
+  naming in the Asia/Kolkata time zone at 01:00, numbering, editing, Share with a stubbed
+  `navigator.share` and `canShare`, the fallbacks, the HEIC message, the sources); all golden
+  tests unchanged. Chromium 99 tests pass locally. Deviations: the general size presets
+  (Under N KB, Best quality, Custom) have no source to cite, so they say they are not a
+  portal's rule instead of showing a source and date; their names are `under-500kb`,
+  `best-quality`, `custom-size` and so on; a scan of several JPGs shares them together under
+  one Share button; `tests/playwright.config.js` takes the port from `PW_PORT`.
+  **Owner to test:** Share → Drive, Files, WhatsApp and Gmail on Android and iPhone with a
+  5 MB PDF (Best quality, colour, several pages) and with two JPGs at once; HEIC photos on
+  Android Chrome and the iPhone home-screen app (which ones decode, which show the message);
+  the downloaded file keeps the edited name on Android, iPhone and Windows Edge; Share on
+  Windows Edge.
