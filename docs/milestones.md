@@ -449,5 +449,5 @@ Accept when: no open issues of severity high or above.
   occurrence still fails. It also skips a worktree's `.git` file. README now names the live
   URL, the camera, the iPhone hint setting, the size budget and the deploy. No app file
   changed (`sw.js` stays `v5`). **Owner steps:** make the repository public, Pages → Source:
-  GitHub Actions, enforce HTTPS, protect `main` (see M0 and the PR), delete the merged
-  branches; then merge, and the first deploy and smoke test run.
+  GitHub Actions, enforce HTTPS, protect `main` (see M0 and the PR); then merge, and the
+  first deploy and smoke test run.
