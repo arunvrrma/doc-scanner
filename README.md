@@ -65,8 +65,13 @@ Once the site is published, open it in the browser and install it so it works of
 
 ## Develop
 
-There is no build step: the app is `index.html`, `app.css`, `app.js`, the service worker,
-the manifest and the icons.
+There is no build step: the app is `index.html`, `app.css`, the ES modules in `js/`, the
+service worker, the manifest and the icons. `js/main.js` wires up the page; the other
+modules hold the presets, geometry, corner detection, rendering, encoders, PDF writer and
+size targeting.
+
+Every app file must be listed in `FILES` in `sw.js`, and `VERSION` there must change
+whenever an app file changes. CI checks both (`node tests/check-sw.js`).
 
 ```bash
 python3 -m http.server 8765 --bind 127.0.0.1   # then open http://127.0.0.1:8765/

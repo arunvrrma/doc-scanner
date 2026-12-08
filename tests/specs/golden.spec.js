@@ -8,7 +8,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { addPhotos, setOptions, createScan, limits, pdfFacts, pdfImageSizes, jpegFrameSize, jfifDensity, OUT } = require('../helpers/app');
+const { watch, addPhotos, setOptions, createScan, limits, pdfFacts, pdfImageSizes, jpegFrameSize, jfifDensity, OUT } = require('../helpers/app');
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -80,8 +80,9 @@ const BYTES_TOLERANCE = 0.10;
 const QUALITY_TOLERANCE = 5; // percentage points
 
 for (const c of CASES) {
-  test(`golden ${c.key}`, async ({ page }, info) => {
+  test(`golden ${c.key}`, async ({ page, context, baseURL }, info) => {
     const browser = info.project.name;
+    const w = await watch(context, new URL(baseURL).origin);
     await page.goto('./');
     await addPhotos(page, c.photos);
     await setOptions(page, { preset: c.preset, custom: PRESETS[c.preset]?.custom, look: c.look, fit: c.fit, orient: c.orient, fmt: c.fmt });
@@ -110,6 +111,8 @@ for (const c of CASES) {
       for (const [w, h] of got.images) expect([w, h].sort((x, y) => x - y)).toEqual(a4);
       for (const d of got.density) expect(d).toEqual([1, got.dpi, got.dpi]);
     }
+
+    expect(await w.cspViolations(page)).toEqual([]);
 
     // Against the golden recorded from the baseline.
     const want = loadGolden(browser)[c.key];
