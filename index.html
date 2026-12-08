@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Scan to A4</title>
-<meta name="description" content="Offline document scanner: photos to clean A4 PDF or JPG sized for Indian upload portals. Nothing leaves your device.">
+<meta name="description" content="Offline document scanner: photos to clean A4 PDF or JPG sized for Indian upload portals. Your photos never leave this device unless you share them.">
 <meta name="theme-color" content="#1f6feb">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -18,7 +18,7 @@
 <body>
 <header>
   <h1>Scan to A4</h1>
-  <p>Turns photos of documents into clean A4 scans sized for Indian portals. Works offline: your photos never leave this device.</p>
+  <p>Turns photos of documents into clean A4 scans sized for Indian portals. Works offline. Your photos never leave this device unless you share them.</p>
 </header>
 <main>
   <section class="card">
@@ -38,6 +38,7 @@
       <span class="lbl">Upload requirement</span>
       <select id="preset"></select>
       <div id="presetHint" class="muted mt4"></div>
+      <div id="presetSource" class="muted mt4"></div>
       <div id="customBox" class="row mt6" hidden>
         Min <input id="cMin" type="number" min="0" value="0"> KB &nbsp; Max <input id="cMax" type="number" min="10" value="500"> KB
       </div>
@@ -80,7 +81,13 @@
   <section class="card" id="result" hidden>
     <h2>3. Your scan</h2>
     <div id="resInfo"></div>
+    <div id="nameBox" class="field">
+      <label class="lbl" for="fileName">File name</label>
+      <div class="nameRow"><input id="fileName" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"><span id="fileExt" class="muted"></span></div>
+    </div>
     <div id="resFiles" class="row my10"></div>
+    <p id="shareMsg" class="bad" role="status" hidden></p>
+    <p class="muted">Your photos never leave this device unless you share them. Share hands the file to the app you pick, and that app's privacy rules apply from then on.</p>
     <div id="resPreview"></div>
   </section>
 

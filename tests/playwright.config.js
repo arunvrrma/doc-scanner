@@ -1,6 +1,6 @@
 const { defineConfig, devices } = require('@playwright/test');
 
-const PORT = 8765;
+const PORT = Number(process.env.PW_PORT) || 8765;
 
 module.exports = defineConfig({
   testDir: './specs',
