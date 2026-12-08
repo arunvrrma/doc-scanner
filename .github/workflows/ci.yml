@@ -74,6 +74,10 @@ jobs:
           done
           echo "qpdf --check passed on $n PDFs"
           [ "$n" -gt 0 ]
+      - name: Print what the golden tests saw (for re-recording, see tests/specs/golden.spec.js)
+        if: always()
+        working-directory: tests
+        run: node golden/record.js ${{ matrix.browser }} --print || true
 
   gitleaks:
     name: gitleaks
