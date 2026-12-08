@@ -266,13 +266,37 @@ $('fitHint').textContent = fitHints.fill;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(reg => {
     const offer = w => { $('update').hidden = false; $('updateBtn').onclick = () => w.postMessage('skip-waiting'); };
-    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-    reg.addEventListener('updatefound', () => {
-      const w = reg.installing;
-      w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); });
-    });
-  });
+    // A new version offers itself once installed. It is an update only if a version was
+    // already active when it appeared: on the first install there is none. (Checking for a
+    // controller instead races with clients.claim(), which in WebKit can run before the
+    // 'installed' event reaches this page.)
+    const track = w => { if (!w) return; const update = !!reg.active; w.addEventListener('statechange', () => { if (w.state === 'installed' && update) offer(w); }); };
+    if (reg.waiting && reg.active) offer(reg.waiting); // installed on an earlier visit
+    track(reg.installing); // already installing when this page registered
+    reg.addEventListener('updatefound', () => track(reg.installing));
+    // a home-screen app is often resumed rather than reloaded: look for a new version then too
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(e => console.warn('service worker not registered:', e));
   // reload only when a new version takes over, not on the very first install
   const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+}
+
+/* ---------- iOS: a one-time "Share, then Add to Home Screen" hint ---------- */
+// iOS has no install prompt. navigator.standalone exists only in Apple's browsers and is true in
+// the home-screen app; touch points tell an iPhone or iPad from a Mac. localStorage keeps only
+// the fact that the hint was dismissed, never anything about documents.
+{
+  const KEY = 'scan-a4-ios-hint-dismissed';
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(KEY) === '1'; } catch { /* storage blocked: show it, remember nothing */ }
+  const appleTouch = 'standalone' in navigator && navigator.maxTouchPoints > 1;
+  const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  if (appleTouch && !installed && !dismissed) {
+    $('iosHint').hidden = false;
+    $('iosHintOk').onclick = () => {
+      $('iosHint').hidden = true;
+      try { localStorage.setItem(KEY, '1'); } catch { /* storage blocked */ }
+    };
+  }
 }
