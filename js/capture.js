@@ -90,8 +90,9 @@ async function start() {
   imageCapture = !useFrames && 'ImageCapture' in window ? new ImageCapture(track) : null;
   const v = $('camVideo');
   v.srcObject = s;
-  try { await v.play(); } catch { /* muted + playsinline may play anyway; the outline waits for frames */ }
-  if (my !== gen) return;
+  // Not awaited: play() can stay pending until the first frame (seen in WebKit), and the
+  // shutter must not wait for it. The outline and the frame fallback wait for frames.
+  v.play().catch(() => {});
   camMsg('');
   // the torch, only where the camera says it has one
   const caps = track.getCapabilities ? track.getCapabilities() : {};
@@ -179,7 +180,10 @@ async function grab() {
 
 async function frame() {
   const v = $('camVideo');
-  if (!v.videoWidth) throw new Error('no video frame yet');
+  if (v.readyState < 2 || !v.videoWidth) { // just opened: wait for the first frame
+    await new Promise(res => { v.addEventListener('loadeddata', res, { once: true }); setTimeout(res, 3000); });
+    if (v.readyState < 2 || !v.videoWidth) throw new Error('no video frame yet');
+  }
   const c = new OffscreenCanvas(v.videoWidth, v.videoHeight);
   c.getContext('2d').drawImage(v, 0, 0);
   try { return await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 }); }
