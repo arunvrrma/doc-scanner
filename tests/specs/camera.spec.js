@@ -159,7 +159,9 @@ test.describe('with the fake camera', () => {
 test('the live outline finds the sheet in the frame', async ({ page, context, baseURL }) => {
   const w = await watch(context, new URL(baseURL).origin);
   await page.addInitScript(() => {
+    window.__fakeCam = { installed: false, calls: 0, error: null };
     navigator.mediaDevices.getUserMedia = async () => {
+      window.__fakeCam.calls++;
       const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
       const x = c.getContext('2d');
       const draw = () => {
@@ -169,15 +171,20 @@ test('the live outline finds the sheet in the frame', async ({ page, context, ba
         x.closePath(); x.fill();
       };
       draw(); setInterval(draw, 100);
-      return c.captureStream(10);
+      try { return c.captureStream(10); } catch (e) { window.__fakeCam.error = String(e); throw e; }
     };
+    window.__fakeCam.installed = true;
   });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto('./');
+  const state = () => page.evaluate(() => ({ fakeCam: window.__fakeCam, msg: document.getElementById('camMsg').textContent, help: document.getElementById('camHelp').hidden ? null : document.getElementById('camHelpText').textContent, gum: typeof navigator.mediaDevices?.getUserMedia }));
   await page.click('#camBtn');
-  await expect(page.locator('#camera')).toBeVisible();
-  const state = () => page.evaluate(() => ({ msg: document.getElementById('camMsg').textContent, help: document.getElementById('camHelpText').textContent, gum: typeof navigator.mediaDevices?.getUserMedia }));
+  // The viewfinder opens at once; it closes again, showing #camHelp, only if the camera can't
+  // start. Wait for either, so a failure says why instead of timing out on "hidden".
+  await page.waitForFunction(() => !document.getElementById('camera').hidden || !document.getElementById('camHelp').hidden, null, { timeout: 30_000 })
+    .catch(async e => { throw new Error(`${e.message}\nstate: ${JSON.stringify(await state())}\nerrors: ${JSON.stringify(errors)}`); });
+  if (await page.locator('#camera').isHidden()) throw new Error(`the viewfinder closed: ${JSON.stringify(await state())}\nerrors: ${JSON.stringify(errors)}`);
   await expect(page.locator('#camShutter'), JSON.stringify({ errors })).toBeEnabled({ timeout: 15_000 }).catch(async e => {
     throw new Error(`${e.message}\nstate: ${JSON.stringify(await state())}\nerrors: ${JSON.stringify(errors)}`);
   });
