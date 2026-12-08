@@ -3,6 +3,7 @@
 // original photo plus its corners and rotation, and small images to show.
 import { PRESETS, byteLimits, defaultStem, cleanStem, fileNames } from './presets.js';
 import { fullQuad, orderQuad, rotateQuadCW, turnQuad, turnedSize } from './geometry.js';
+import { openCamera } from './capture.js';
 
 /* ---------- state ---------- */
 // {file, name, w, h (the photo, at most 3200 px, unturned), rot (quarter turns clockwise),
@@ -49,8 +50,9 @@ const turnCW = src => {
 const release = im => { if (im && im.close) im.close(); else if (im) im.width = im.height = 0; };
 
 /* ---------- loading photos ---------- */
-$('file').addEventListener('change', async e => {
-  const files = [...e.target.files]; e.target.value = '';
+// Chosen photos and camera shots take the same path: each Blob goes to the worker, which
+// decodes it, finds the corners and makes a thumbnail. The page keeps the Blob itself.
+async function addPhotos(files) {
   if (!files.length) return;
   note('');
   const skipped = [];
@@ -69,7 +71,11 @@ $('file').addEventListener('change', async e => {
   stopWorker(); // gives its memory back between jobs
   busy(false); renderPages();
   if (skipped.length) note(skippedNote(skipped, files, pages.length > 0));
-});
+}
+const fromInput = e => { const files = [...e.target.files]; e.target.value = ''; addPhotos(files); };
+$('file').addEventListener('change', fromInput);
+$('camFile').addEventListener('change', fromInput); // the camera app, when the viewfinder can't run
+$('camBtn').onclick = () => openCamera({ onDone: addPhotos });
 
 /* ---------- photos the browser can't open ---------- */
 // HEIC/HEIF (the default on many phones) decodes only in some browsers, so name it plainly.
@@ -275,7 +281,7 @@ $('go').onclick = async () => {
 // workers (Chrome 80, Safari 15).
 if (!('OffscreenCanvas' in window) || !('Worker' in window)) {
   note('This browser is too old for the scanner. It needs Chrome or Edge 80 or later, or Safari 16.4 or later.');
-  $('file').disabled = true;
+  $('file').disabled = true; $('camBtn').disabled = true;
 }
 
 /* ---------- settings UI ---------- */

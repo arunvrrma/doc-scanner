@@ -206,17 +206,17 @@ Accept when:
 ### M5: Camera capture
 Goal: scan without leaving the app.
 
-- [ ] Viewfinder:
+- [x] Viewfinder:
       - `getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:3840}}})`;
       - a live edge outline from `detect.js` on a downscaled frame, at 5–10 fps;
       - a shutter button.
-- [ ] Capture with `ImageCapture.takePhoto()` where available, falling back to a full video
+- [x] Capture with `ImageCapture.takePhoto()` where available, falling back to a full video
       frame. Store it as a `Blob`.
-- [ ] Batch mode: keep shooting pages with a page counter. Done returns to the page list.
-- [ ] Torch toggle only when `getCapabilities().torch` is true.
-- [ ] Permission denied or no camera: explain it and offer the file input
+- [x] Batch mode: keep shooting pages with a page counter. Done returns to the page list.
+- [x] Torch toggle only when `getCapabilities().torch` is true.
+- [x] Permission denied or no camera: explain it and offer the file input
       (`accept="image/*"`, `capture="environment"`).
-- [ ] Stop the camera tracks whenever the viewfinder closes or the page is hidden.
+- [x] Stop the camera tracks whenever the viewfinder closes or the page is hidden.
 
 Accept when:
 - the Playwright test with Chromium's fake camera captures 3 pages into a scan;
@@ -404,3 +404,26 @@ Accept when: no open issues of severity high or above.
   Android Chrome and the iPhone home-screen app (which ones decode, which show the message);
   the downloaded file keeps the edited name on Android, iPhone and Windows Edge; Share on
   Windows Edge.
+- 2026-12-08 **M5** (camera): "Take photos" opens a full-screen viewfinder (`js/capture.js`):
+  `getUserMedia` with the rear camera and 3840 px ideal width, a live outline from
+  `detect.js` on a 400 px copy of the frame every 150 ms (about 6 fps), a shutter, a page
+  counter and Done. Each shot is a `Blob` from `ImageCapture.takePhoto()` (Chrome and Edge
+  60+, Safari 18.4+ per MDN browser-compat-data), or a full video frame encoded as JPEG when
+  it is missing, fails or takes over 8 s; after one failure the session uses frames. Done or
+  Escape hands the shots to `addPhotos()`, the path chosen photos take, so they are decoded,
+  detected and thumbnailed in the worker like any photo. The torch button appears only when
+  `getCapabilities().torch` is true. Blocked, missing or busy cameras get an explanation and
+  a file input with `capture="environment"`. The tracks stop when the viewfinder closes, when
+  the page is hidden (the camera restarts when it is shown again) and on `pagehide`. New
+  camera specs (Chromium fake camera): 3 pages captured into a 3-page PDF with no CSP
+  violations or outside requests and no live tracks after Done; Escape and hide/show; the
+  frame fallback; the torch; a synthetic canvas camera for the live outline; permission
+  denied and no camera (these last three on WebKit too). `PW_PORT` sets the test server
+  port. Deviations: Done and Escape both keep the pages taken (there is no discard); the
+  shot is kept in the format the camera returns (Chromium's fake camera gives PNG, phones
+  normally JPEG); the torch is not in MDN browser-compat-data, so it is purely
+  feature-detected. `sw.js` is `v5`.
+  **Owner to test:** the viewfinder in the iPhone home-screen app (permission prompt,
+  `takePhoto()` on iOS 18.4+, pausing when switching apps), torch on Android, the Edge
+  webcam, and the "Take or choose a photo" fallback after denying camera access on Android
+  and iPhone.
