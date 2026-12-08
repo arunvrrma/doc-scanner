@@ -37,6 +37,10 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node tests/check-sw.js "$BASE"
+      - name: Check the size budget (app shell at most 100 KB gzipped)
+        run: node tests/check-size.js
+      - name: Check that the Pages deploy can stage the app files
+        run: node tests/stage-site.js "${RUNNER_TEMP}/site"
 
   test:
     name: test (${{ matrix.browser }})
@@ -69,6 +73,13 @@ jobs:
       - name: Run Playwright
         working-directory: tests
         run: npx playwright test --project=${{ matrix.browser }}
+      - name: Smoke test a staged copy of the site under a subpath, as pages.yml does after deploy
+        working-directory: tests
+        run: |
+          node stage-site.js "${RUNNER_TEMP}/site/doc-scanner"
+          node helpers/server.js "${RUNNER_TEMP}/site" 8790 &
+          curl -sSf --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8790/doc-scanner/
+          LIVE_URL=http://127.0.0.1:8790/doc-scanner/ npx playwright test --config=live.config.js --project=${{ matrix.browser }}
       - name: Check the output PDFs with qpdf
         working-directory: tests
         run: |

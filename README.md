@@ -3,7 +3,9 @@
 An offline document scanner that runs in the browser. It turns phone photos of documents
 into clean A4 PDFs or JPGs, sized for Indian upload portals.
 
-> Status: under construction. The app works, but it is not published yet.
+It is published at **https://arunvrrma.github.io/doc-scanner/**.
+
+> Status: in testing before version 1.0.
 
 ## Privacy
 
@@ -11,8 +13,11 @@ into clean A4 PDFs or JPGs, sized for Indian upload portals.
   your browser.
 - The page makes no network requests outside its own origin: no analytics, no CDNs, no web
   fonts. A strict Content Security Policy enforces this, and the tests check it.
-- Nothing is stored on the device by the app itself. (The service worker caches only the
-  app's own files, so it works offline.)
+- Your photos and scans are not stored on the device by the app. The service worker caches
+  only the app's own files, so it works offline, and on iPhone and iPad one setting
+  remembers that you dismissed the install hint.
+- The camera is used only while the viewfinder is open, and it stops when you close the
+  viewfinder or switch away from the app.
 - The PDFs and JPGs it produces carry no metadata: no PDF Info or XMP, no JPEG EXIF or GPS.
   The file name never includes the original photo's name: it is the preset and the date,
   such as `aadhaar-2026-12-08.pdf` (`-1`, `-2` and so on when a scan makes several JPGs), and
@@ -25,10 +30,13 @@ into clean A4 PDFs or JPGs, sized for Indian upload portals.
 
 ## Use
 
-1. **Choose photos.** One photo per page. The corners are detected automatically; tap
-   **Corners** to adjust them, with a magnifier. JPEG and PNG photos work everywhere. HEIC
-   (HEIF) photos open only in browsers that can decode them; when one can't be opened, the
-   app says so and suggests saving JPEG instead.
+1. **Take photos** with the camera, or **Choose photos** you already have. One photo per
+   page. In the camera, the outline shows the edges it found; take each page, then tap
+   **Done**. If the camera is blocked or missing, the app says why and offers to take or
+   choose a photo instead. The corners are detected automatically; tap **Corners** to adjust
+   them, with a magnifier. JPEG and PNG photos work everywhere. HEIC (HEIF) photos open
+   only in browsers that can decode them; when one can't be opened, the app says so and
+   suggests saving JPEG instead.
 2. **Pick an upload requirement, a look and a placement.**
    - Looks: Black & white, Greyscale or Colour. All three remove shadows.
    - Placement: Fill page, Keep shape, or ID card size (two cards per A4 sheet, for example
@@ -52,7 +60,8 @@ next to the menu. Portals change them, so check the current notice before you up
 
 ## Install
 
-Once the site is published, open it in the browser and install it so it works offline.
+Open https://arunvrrma.github.io/doc-scanner/ in the browser and install it so it works
+offline.
 
 - **Android (Chrome):** menu → **Install app** (or **Add to Home screen**).
 - **iPhone (Safari):** **Share** → **Add to Home Screen**.
@@ -83,11 +92,19 @@ There is no build step: the app is `index.html`, `app.css`, the ES modules in `j
 service worker, the manifest and the icons. `js/main.js` wires up the page and keeps each
 page as the original photo plus its corners and rotation. `js/pipeline.worker.js` is a
 module worker that decodes, warps, enhances and encodes one page at a time, so a 10-page
-scan needs about as much memory as one page. The other modules hold the presets,
-geometry, corner detection, encoders, PDF writer and size targeting.
+scan needs about as much memory as one page. `js/capture.js` runs the camera
+viewfinder. The other modules hold the presets, geometry, corner detection, encoders, PDF
+writer and size targeting.
 
 Every app file must be listed in `FILES` in `sw.js`, and `VERSION` there must change
-whenever an app file changes. CI checks both (`node tests/check-sw.js`).
+whenever an app file changes. CI checks both (`node tests/check-sw.js`), and keeps the app
+shell (those files plus `sw.js`) at 100 KB gzipped or less (`node tests/check-size.js`).
+
+Every push to `main` that passes CI is published to GitHub Pages by
+`.github/workflows/pages.yml`. It publishes only `sw.js` and the files in its `FILES`, then
+runs a smoke test against the live site (`tests/specs/live.spec.js`: offline after a reload,
+a scan, no request outside the site's origin). To run it against a copy of the site from the
+same commit: `cd tests && LIVE_URL=<url> npm run test:live -- --project=chromium`.
 
 ```bash
 python3 -m http.server 8765 --bind 127.0.0.1   # then open http://127.0.0.1:8765/

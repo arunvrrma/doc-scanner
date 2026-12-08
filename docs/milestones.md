@@ -260,7 +260,7 @@ Accept when:
 ### M8: Go public (owner gate)
 Goal: publish safely.
 
-- [ ] Every item on the pre-publish checklist is ticked in the PR:
+- [x] Every item on the pre-publish checklist is ticked in the PR:
       - only the noreply address in the history;
       - gitleaks clean;
       - no private terms;
@@ -268,8 +268,8 @@ Goal: publish safely.
       - metadata tests pass;
       - LICENSE present;
       - README wording matches the behaviour.
-- [ ] Size budget in CI: app shell ≤ 100 KB gzipped.
-- [ ] `.github/workflows/pages.yml`: on `main` after CI passes, deploy only the app files
+- [x] Size budget in CI: app shell ≤ 100 KB gzipped.
+- [x] `.github/workflows/pages.yml`: on `main` after CI passes, deploy only the app files
       with GitHub's official Pages upload and deploy actions.
 - [ ] `main` is protected (CI required, no force pushes), if M0 couldn't do it on a private
       repository.
@@ -427,3 +427,27 @@ Accept when: no open issues of severity high or above.
   `takePhoto()` on iOS 18.4+, pausing when switching apps), torch on Android, the Edge
   webcam, and the "Take or choose a photo" fallback after denying camera access on Android
   and iPhone.
+- 2026-12-09 **M8** (go public, prepared; owner steps pending): the pre-publish checklist is
+  in the PR with the command behind each item. Every author and committer in the history is
+  a noreply address: `arunvrrma` for every commit made locally, and on the five pull-request
+  merges made on GitHub the author is the owner's GitHub display name with the same noreply
+  address and the committer is GitHub's own `noreply@github.com`. No other address appears
+  anywhere in the history, and no `Co-Authored-By` or session trailers. Size budget: the new
+  `tests/check-size.js` (lint job) gzips the app shell, every file in `sw.js` `FILES` (the
+  icons and manifest included, because they are precached) plus `sw.js`, and fails above
+  100 KB: it is 34.4 KB (88.9 KB raw). New `.github/workflows/pages.yml`: after a successful
+  CI run of a push to `main` in this repository, and only if that commit is still the tip of
+  `main`, it checks out that exact commit, stages only `sw.js` and its `FILES`
+  (`tests/stage-site.js`, which fails on a missing or odd file), and deploys with GitHub's
+  configure, upload and deploy Pages actions pinned to commit SHAs. Then `smoke (chromium)`
+  and `smoke (webkit)` wait until the site serves this commit's `sw.js` and run
+  `tests/specs/live.spec.js` against it: service worker installed with every file
+  precached, offline reload, a scan of a synthetic photo, and no request outside the site's
+  origin, no CSP violation. CI runs the same spec on both browsers against a staged copy
+  under `/doc-scanner/`; the default projects skip it. The private-terms check allows one
+  line only: the pinned `uses:` line of the Pages upload action in `pages.yml`; any other
+  occurrence still fails. It also skips a worktree's `.git` file. README now names the live
+  URL, the camera, the iPhone hint setting, the size budget and the deploy. No app file
+  changed (`sw.js` stays `v5`). **Owner steps:** make the repository public, Pages → Source:
+  GitHub Actions, enforce HTTPS, protect `main` (see M0 and the PR), delete the merged
+  branches; then merge, and the first deploy and smoke test run.

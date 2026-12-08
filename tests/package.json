@@ -6,7 +6,9 @@
     "test": "playwright test",
     "lint:html": "html-validate --config .htmlvalidate.json ../index.html",
     "check:private-terms": "sh check-private-terms.sh",
-    "check:sw": "node check-sw.js"
+    "check:sw": "node check-sw.js",
+    "check:size": "node check-size.js",
+    "test:live": "playwright test --config=live.config.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

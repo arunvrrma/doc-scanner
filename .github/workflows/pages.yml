@@ -1,0 +1,118 @@
+name: Pages
+
+# Publishes the app to GitHub Pages after CI passes on main, then smoke-tests the live site.
+# Only the app files are published: sw.js and the files in its FILES list
+# (tests/stage-site.js). Never the tests, docs, tools or anything else in the repository.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: gate
+    # CI passed on a push to main in this repository (not a pull request, not a fork).
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      latest: ${{ steps.latest.outputs.latest }}
+    steps:
+      - name: Deploy only if this commit is still the tip of main
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          tip=$(gh api "repos/${REPO}/commits/main" --jq .sha)
+          if [ "$tip" = "$SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main has moved on to ${tip}; ${SHA} is not deployed (the newer commit's CI run deploys it)"
+          fi
+
+  deploy:
+    name: deploy
+    needs: gate
+    if: needs.gate.outputs.latest == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Stage only the app files (sw.js and its FILES)
+        run: node tests/stage-site.js "${RUNNER_TEMP}/site"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  smoke:
+    name: smoke (${{ matrix.browser }})
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      LIVE_URL: ${{ needs.deploy.outputs.page_url || 'https://arunvrrma.github.io/doc-scanner/' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - name: Install test tooling
+        working-directory: tests
+        run: npm ci
+      - name: Install the browser and its system libraries
+        working-directory: tests
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Wait until the site serves this commit's sw.js (the Pages cache can lag)
+        run: |
+          want=$(grep -m1 "^const VERSION = " sw.js)
+          for i in $(seq 1 60); do
+            got=$(curl -fsS "${LIVE_URL%/}/sw.js" | grep -m1 "^const VERSION = " || true)
+            if [ "$got" = "$want" ]; then echo "live: $got"; exit 0; fi
+            echo "waiting for ${want} (live: ${got:-nothing})"
+            sleep 10
+          done
+          echo "::error::${LIVE_URL} did not serve ${want} within 10 minutes"
+          exit 1
+      - name: Smoke test the live site (offline, no requests outside its origin)
+        working-directory: tests
+        run: npx playwright test --config=live.config.js --project=${{ matrix.browser }}
