@@ -452,7 +452,10 @@ Accept when: no open issues of severity high or above.
   tests: buttons with the scan following the new order, keyboard, drag by grip and by
   thumbnail with Escape, rotate with the scan, delete and undo, retake with the fake camera,
   confirming camera shots, retake through the file input when the camera is blocked).
-  Chromium 125 tests pass locally; goldens unchanged. `sw.js` is `v7`. Deviations: the
+  CI is green: Chromium 125 tests, WebKit 113 (+11 Chromium-only skipped; the known
+  live-outline camera flake passed on its retry), `qpdf --check` on 65 and 63 PDFs, perf
+  (black & white 10.33 s against 10.32 s on `main`, 276 MB peak), lint and gitleaks; the
+  goldens are unchanged. `sw.js` is `v7`. Deviations: the
   check of camera shots does not block Create scan (an unchecked page uses its automatic
   corners); photos chosen from files are not marked for a check; the keyboard reorder is
   on the grip rather than Alt+arrow (Alt+Left is the browser's Back); retaking resets the
