@@ -93,6 +93,8 @@ const fromInput = e => { const files = [...e.target.files]; e.target.value = '';
 // real buttons open the (hidden) file inputs, so they work with the keyboard and screen readers
 $('fileBtn').onclick = () => $('file').click();
 $('camFileBtn').onclick = () => $('camFile').click();
+// the phone's own camera app, for its full image quality (one photo per tap)
+$('camAppBtn').onclick = () => { setRetake(null); $('camFile').click(); };
 $('file').addEventListener('change', e => addPhotos(fromInput(e)));
 // the camera app, when the viewfinder can't run: a new page, or the page being retaken
 $('camFile').addEventListener('change', e => {
@@ -594,7 +596,7 @@ $('go').onclick = async () => {
 // workers (Chrome 80, Safari 15).
 if (!('OffscreenCanvas' in window) || !('Worker' in window)) {
   note('This browser is too old for the scanner. It needs Chrome or Edge 80 or later, or Safari 16.4 or later.');
-  $('file').disabled = true; $('fileBtn').disabled = true; $('camBtn').disabled = true;
+  $('file').disabled = true; $('fileBtn').disabled = true; $('camBtn').disabled = true; $('camAppBtn').disabled = true;
 }
 
 /* ---------- settings UI ---------- */

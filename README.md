@@ -30,7 +30,8 @@ It is published at **https://arunvrrma.github.io/doc-scanner/**.
 
 ## Use
 
-1. **Take photos** with the camera, or **Choose photos** you already have. One photo per
+1. **Take photos** with the camera, or **Choose photos** you already have. **Camera app**
+   opens your phone's own camera for one photo, which is the best quality a phone gives. One photo per
    page. In the camera, the outline shows the edges it found; take each page, then tap
    **Done**. If the camera is blocked or missing, the app says why and offers to take or
    choose a photo instead. The corners are detected automatically; tap **Corners** to adjust

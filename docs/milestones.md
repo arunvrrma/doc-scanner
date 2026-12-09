@@ -547,3 +547,19 @@ Accept when: no open issues of severity high or above.
   precaches every file, offline reload, a scan, no request outside the origin). The deployed
   site has the app files only; the tests, docs and workflows return 404. Open: branch
   protection on `main` (the box above), which the owner sets now that the repository is public.
+- 2026-12-09 **Photo quality** (follow-up to M5, after the owner found the in-app camera's
+  photos worse than the phone's camera): `takePhoto()` now asks for the largest still size the
+  camera reports (`getPhotoCapabilities()`), falls back to plain `takePhoto()` if the camera
+  refuses the size, and only then to a video frame; continuous focus is requested where the
+  camera lists it; and each shot shows its size in pixels for a few seconds, so a weak
+  camera is visible at once. A new **Camera app** button opens the phone's own camera through
+  the file input (`capture="environment"`), one photo per tap, for full native quality
+  (HDR, night mode and the phone's processing are not available to a web page). Tests: the
+  largest size is requested, a refused size falls back to plain `takePhoto()`, continuous
+  focus is requested, the Camera app button adds the photo. `sw.js` is `v10`. A web page
+  can't match the camera app. On iPhones before iOS 18.4 there is no `takePhoto()` (Safari's
+  `ImageCapture` starts at 18.4 in MDN browser-compat-data), so the viewfinder grabs video
+  frames; the Camera app button is the better route there.
+  **Owner to test:** the size shown after each shot on your phone, compared with the camera
+  app's photo; Camera app on Android and iPhone.
+
