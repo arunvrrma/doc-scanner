@@ -1,8 +1,9 @@
 // Page management (M6): reorder by buttons, keyboard and drag, rotate, delete and undo,
-// retake (with Chromium's fake camera, and through the file input when the camera is blocked),
-// and confirming the automatic corners of camera shots.
+// retake (on a desktop with Chromium's fake camera; on a phone through the camera app's file
+// input; and through the file input when the camera is blocked), and confirming the automatic
+// corners of added photos.
 const { test, expect } = require('@playwright/test');
-const { fx, watch, idle, addPhotos, setOptions, createScan, pdfFacts, pdfImageSizes } = require('../helpers/app');
+const { fx, watch, asTouch, idle, addPhotos, setOptions, createScan, pdfFacts, pdfImageSizes } = require('../helpers/app');
 
 /** The file names of the pages, in list order (from each thumbnail's accessible name). */
 const names = page => page.locator('#pages .page canvas').evaluateAll(cs => cs.map(c => c.getAttribute('aria-label').split(', ')[1]));
@@ -19,7 +20,7 @@ test('Move earlier and Move later reorder the pages, and the scan follows the or
   expect(await names(page)).toEqual(['page1.jpg', 'page2.jpg', 'card-front.jpg']);
   await expect(btn(page, 'Move page 1 earlier')).toBeDisabled();
   await expect(btn(page, 'Move page 3 later')).toBeDisabled();
-  await expect(page.locator('#pages .page.check')).toHaveCount(0); // chosen photos need no check
+  await expect(page.locator('#pages .page.check')).toHaveCount(3); // every added photo waits for its one-tap check
 
   await btn(page, 'Move page 3 earlier').click();
   expect(await names(page)).toEqual(['page1.jpg', 'card-front.jpg', 'page2.jpg']);
@@ -43,6 +44,8 @@ test('Move earlier and Move later reorder the pages, and the scan follows the or
 test('keyboard: arrow keys, Home and End on the grip, and the move buttons with Enter', async ({ page }) => {
   await page.goto('./');
   await addPhotos(page, ['page1', 'page2', 'card-front']);
+  await page.click('#checkAll'); // the checks sit between the grip and the tools: confirm them first
+  await expect(page.locator('#pages .page.check')).toHaveCount(0);
   const grip = btn(page, 'Move page 1');
   await expect(grip).toHaveAttribute('aria-describedby', 'gripHelp');
   await expect(page.locator('#gripHelp')).toContainText('arrow keys');
@@ -227,7 +230,7 @@ test.describe('with the fake camera', () => {
     // a camera shot: its automatic corners wait for a check
     await expect(page.locator('#pages .page').nth(1)).toHaveClass(/\bcheck\b/);
     await btn(page, 'Edges OK on page 2').click();
-    await expect(page.locator('#pages .page.check')).toHaveCount(0);
+    await expect(page.locator('#pages .page.check')).toHaveCount(1); // page 1 was chosen, and is still to check
 
     await setOptions(page, { preset: 'best', look: 'grey', fmt: 'pdf' });
     const res = await createScan(page, `${info.project.name}-retake`);
@@ -288,11 +291,59 @@ test('Retake when the camera is blocked: the file input replaces that page', asy
   await page.setInputFiles('#camFile', fx('card-front'));
   await expect.poll(() => names(page)).toEqual(['page1.jpg', 'card-front.jpg']);
   await idle(page);
-  await expect(page.locator('#pages .page.check')).toHaveCount(0); // chosen, not shot in the app
+  await expect(page.locator('#pages .page.check')).toHaveCount(2); // both pages wait for a check (retaken, and added first)
   await expect(page.locator('#camFileBtn')).toHaveText('Take or choose a photo');
 
   // afterwards the same input adds pages again
   await page.setInputFiles('#camFile', fx('card-back'));
   await expect.poll(() => names(page)).toEqual(['page1.jpg', 'card-front.jpg', 'card-back.jpg']);
   expect(await w.cspViolations(page)).toEqual([]);
+});
+
+test.describe('Retake on a phone opens the camera app', () => {
+  test.beforeEach(async ({ page }) => { await asTouch(page); });
+
+  test('the file input replaces that page, and the viewfinder stays closed', async ({ page, context, baseURL }, info) => {
+    const w = await watch(context, new URL(baseURL).origin);
+    await page.goto('./');
+    await addPhotos(page, ['page1', 'page2']);
+    await page.click('#checkAll');
+    await expect(page.locator('#pages .page.check')).toHaveCount(0);
+
+    // opened by the tap itself (a user gesture), one photo, no viewfinder
+    const chooser = page.waitForEvent('filechooser');
+    await btn(page, 'Retake page 2').click();
+    const c = await chooser;
+    expect(c.isMultiple()).toBe(false);
+    await expect(page.locator('#camera')).toBeHidden();
+    await c.setFiles(fx('card-front'));
+    await expect.poll(() => names(page)).toEqual(['page1.jpg', 'card-front.jpg']);
+    await idle(page);
+    await expect(status(page)).toHaveText('Page 2 retaken.');
+    expect(await focusedLabel(page)).toBe('Retake page 2');
+    // the retaken page waits for its check; the other keeps its confirmation
+    await expect(page.locator('#pages .page').nth(1)).toHaveClass(/\bcheck\b/);
+    await expect(page.locator('#pages .page').nth(0)).not.toHaveClass(/\bcheck\b/);
+    await expect(page.locator('#camFileBtn')).toHaveText('Take or choose a photo');
+
+    await setOptions(page, { preset: 'best', look: 'grey', fmt: 'pdf' });
+    const res = await createScan(page, `${info.project.name}-retake-native`);
+    expect(pdfFacts(res.files[0].bytes).pages).toBe(2);
+    expect(await w.cspViolations(page)).toEqual([]);
+    expect(w.outsideOrigin()).toEqual([]);
+  });
+
+  test('a cancelled retake changes nothing, and the next Take next page adds a page', async ({ page }) => {
+    await page.goto('./');
+    await addPhotos(page, ['page1', 'page2']);
+    const chooser = page.waitForEvent('filechooser');
+    await btn(page, 'Retake page 1').click();
+    await chooser; // the camera app is closed without a photo: no change event
+    expect(await names(page)).toEqual(['page1.jpg', 'page2.jpg']);
+
+    const next = page.waitForEvent('filechooser');
+    await page.click('#nextBtn');
+    await (await next).setFiles(fx('card-back'));
+    await expect.poll(() => names(page)).toEqual(['page1.jpg', 'page2.jpg', 'card-back.jpg']);
+  });
 });

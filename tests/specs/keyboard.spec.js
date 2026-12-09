@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { fx, watch, idle, pdfFacts, OUT } = require('../helpers/app');
+const { fx, watch, asTouch, idle, pdfFacts, OUT } = require('../helpers/app');
 
 const focused = page => page.evaluate(() => {
   const a = document.activeElement;
@@ -157,4 +157,43 @@ test('the camera help button takes the focus and is described by the explanation
   await page.keyboard.press('Enter');
   await (await nextChooser()).setFiles(fx('page1'));
   await expect(page.locator('#pages .page')).toHaveCount(1);
+});
+
+test('keyboard on a phone layout: Take photo, then Take next page at the top and under the list', async ({ page, context, baseURL }) => {
+  const w = await watch(context, new URL(baseURL).origin);
+  await asTouch(page);
+  const nextChooser = choosers(page);
+  await page.goto('./');
+  await page.waitForFunction(() => document.getElementById('preset').options.length > 0);
+
+  // Take photo is the first control of the section; Enter opens the camera app's chooser
+  await tabTo(page, '#camAppBtn');
+  expect(await focused(page)).toBe('camAppBtn');
+  await page.keyboard.press('Enter');
+  const first = await nextChooser();
+  expect(first.isMultiple()).toBe(false);
+  await first.setFiles(fx('page1'));
+  await expect(page.locator('#pages .page')).toHaveCount(1);
+  await idle(page);
+  expect(await focused(page)).toBe('camAppBtn'); // the same button, now "Take next page"
+  await expect(page.locator('#camAppBtn')).toHaveText('Take next page');
+  await page.keyboard.press('Space');
+  await (await nextChooser()).setFiles(fx('page2'));
+  await expect(page.locator('#pages .page')).toHaveCount(2);
+  await idle(page);
+  await expect(page.locator('#pagesLive')).toHaveText('Page 2 added. Take next page adds another.');
+
+  // the button under the list is reached by Tab after the page controls, and Enter works there too
+  await tabTo(page, '#nextBtn');
+  expect(await focused(page)).toBe('nextBtn');
+  await expect(page.locator('#nextBtn')).toHaveAccessibleName('Take next page');
+  await page.keyboard.press('Enter');
+  await (await nextChooser()).setFiles(fx('card-front'));
+  await expect(page.locator('#pages .page')).toHaveCount(3);
+  await idle(page);
+  expect(await focused(page)).toBe('nextBtn');
+  // the live camera is the last of the add controls, a plain button too
+  await tabTo(page, '#camBtn', { back: true });
+  expect(await focused(page)).toBe('camBtn');
+  expect(await w.cspViolations(page)).toEqual([]);
 });

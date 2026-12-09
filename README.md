@@ -16,8 +16,9 @@ It is published at **https://arunvrrma.github.io/doc-scanner/**.
 - Your photos and scans are not stored on the device by the app. The service worker caches
   only the app's own files, so it works offline, and on iPhone and iPad one setting
   remembers that you dismissed the install hint.
-- The camera is used only while the viewfinder is open, and it stops when you close the
-  viewfinder or switch away from the app.
+- The in-app camera (the viewfinder) is used only while it is open, and it stops when you
+  close it or switch away from the app. **Take photo** opens your phone's own camera app, which
+  hands the photo to this page like any file you choose.
 - The PDFs and JPGs it produces carry no metadata: no PDF Info or XMP, no JPEG EXIF or GPS.
   The file name never includes the original photo's name: it is the preset and the date,
   such as `aadhaar-2026-12-08.pdf` (`-1`, `-2` and so on when a scan makes several JPGs), and
@@ -30,18 +31,35 @@ It is published at **https://arunvrrma.github.io/doc-scanner/**.
 
 ## Use
 
-1. **Take photos** with the camera, or **Choose photos** you already have. **Camera app**
-   opens your phone's own camera for one photo, which is the best quality a phone gives. One photo per
-   page. In the camera, the outline shows the edges it found; take each page, then tap
-   **Done**. If the camera is blocked or missing, the app says why and offers to take or
-   choose a photo instead. The corners are detected automatically; tap **Corners** to adjust
-   them, with a magnifier. JPEG and PNG photos work everywhere. HEIC (HEIF) photos open
-   only in browsers that can decode them; when one can't be opened, the app says so and
-   suggests saving JPEG instead.
-   Each page is a card: move it earlier or later (or drag it by its grip; with the grip
-   focused, the arrow keys, Home and End move it), rotate it, retake it with the camera, or
-   delete it (Undo brings deleted pages back). Pages taken with the camera show **Edges OK**
-   to confirm the detected corners in one tap.
+1. **Add one photo per page.**
+   - **On a phone or tablet:** tap **Take photo**. Your phone's own camera app opens (the
+     `capture` file input), which gives the best quality a phone gives: HDR, night mode and the
+     phone's processing are not available to a web page's viewfinder. When you come back, the
+     page is added; tap **Take next page** (at the top, and again under the page list) for the
+     next one. **Choose photos** adds photos you already have. **Live camera (lower quality)**
+     is a small extra that shows a viewfinder inside the app, with a live outline of the
+     edges; its photos are lower quality than the camera app's. If it is blocked or missing,
+     the app says why and offers to take or choose a photo instead.
+   - **On a desktop:** browsers ignore `capture` there (it only opens a plain file picker), so
+     **Take photos with the webcam** is the main button and **Take photo** is hidden. Take
+     each page, then tap **Done**. **Choose photos** works as everywhere.
+   - The app decides between the two with the `(pointer: coarse)` media query: a coarse
+     primary pointer (touch) means a phone or tablet.
+   - Every added page, however it was added, shows **Edges OK** (confirms the detected
+     corners in one tap) and **Adjust** (opens the corner editor, with a magnifier), and with
+     two or more to check an **All edges OK** bar. Checking never blocks **Create scan**: an
+     unchecked page uses its automatic corners. A page the edge detection was not sure about is
+     highlighted with "Not sure about the edges — please check".
+   - JPEG and PNG photos work everywhere. HEIC (HEIF) photos open only in browsers that can
+     decode them; when one can't be opened, the app says so and suggests saving JPEG instead.
+   - Each page is a card: move it earlier or later (or drag it by its grip; with the grip
+     focused, the arrow keys, Home and End move it), rotate it, retake it, or delete it (Undo
+     brings deleted pages back). Retake opens the camera app on a phone and the webcam on a
+     desktop.
+   - Tested so far: on Chromium and WebKit with scripted file choosers and, for the live
+     camera, Chromium's fake camera. The camera app, its JPEG or HEIC result and the whole
+     flow have not been tested on a phone yet (see the owner's test list in
+     `docs/milestones.md`).
 2. **Pick an upload requirement, a look and a placement.**
    - Looks: Black & white, Greyscale or Colour. All three remove shadows.
    - Placement: Fill page, Keep shape, or ID card size (two cards per A4 sheet, for example

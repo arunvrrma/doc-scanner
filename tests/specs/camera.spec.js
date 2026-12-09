@@ -1,7 +1,7 @@
 // Camera capture (M5). The viewfinder tests use Chromium's fake camera (WebKit has none);
 // the permission-denied tests stub getUserMedia and run everywhere.
 const { test, expect } = require('@playwright/test');
-const { fx, watch, idle, setOptions, createScan, pdfFacts } = require('../helpers/app');
+const { fx, watch, asTouch, idle, setOptions, createScan, pdfFacts } = require('../helpers/app');
 
 // The stubs below patch MediaDevices.prototype, not navigator.mediaDevices itself. In WebKit
 // a stub set on navigator.mediaDevices was sometimes not the one the app called: the app
@@ -83,6 +83,27 @@ test.describe('with the fake camera', () => {
     const res = await createScan(page, `${info.project.name}-camera`);
     expect(res.fits, res.info).toBe(true);
     expect(pdfFacts(res.files[0].bytes).pages).toBe(3);
+    expect(await w.cspViolations(page)).toEqual([]);
+    expect(w.outsideOrigin()).toEqual([]);
+  });
+
+  test('on a phone the viewfinder is the secondary "Live camera" button, and still takes pages', async ({ page, context, baseURL }) => {
+    const w = await watch(context, new URL(baseURL).origin);
+    await asTouch(page);
+    await recordStreams(page);
+    await page.goto('./');
+    await expect(page.locator('#camBtn')).toHaveText('Live camera (lower quality)');
+    await openViewfinder(page);
+    await shoot(page, 1);
+    await shoot(page, 2);
+    await page.click('#camDone');
+    await expect(page.locator('#camera')).toBeHidden();
+    expect(await liveTracks(page)).toBe(0);
+    await expect(page.locator('#camBtn')).toBeFocused();
+    await expect(page.locator('#pages .page')).toHaveCount(2);
+    await idle(page);
+    await expect(page.locator('#camAppBtn')).toHaveText('Take next page');
+    await expect(page.locator('#pages .page.check')).toHaveCount(2); // the one-tap check, as for every page
     expect(await w.cspViolations(page)).toEqual([]);
     expect(w.outsideOrigin()).toEqual([]);
   });
@@ -196,8 +217,9 @@ test.describe('with the fake camera', () => {
   });
 });
 
-test('Camera app opens the phone camera through the file input and adds the photo', async ({ page, context, baseURL }) => {
+test('Take photo (a phone) opens the camera app through the file input and adds the photo', async ({ page, context, baseURL }) => {
   const w = await watch(context, new URL(baseURL).origin);
+  await asTouch(page); // the button is shown on a phone or tablet only (native-camera.spec.js has the rest)
   await page.goto('./');
   await expect(page.locator('#camFile')).toHaveAttribute('capture', 'environment');
   const chooser = page.waitForEvent('filechooser');

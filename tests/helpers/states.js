@@ -2,7 +2,7 @@
 // the page and drives it with the mouse into that state; the caller has set the viewport and
 // the colour scheme first.
 const { expect } = require('@playwright/test');
-const { fx, idle, addPhotos, setOptions, createScan } = require('./app');
+const { fx, idle, addPhotos, setOptions, createScan, asTouch, confidenceSequence } = require('./app');
 
 /** Makes the page look like Safari on an iPhone (a browser tab, not the home-screen app). */
 const asIPhone = page => page.addInitScript(() => {
@@ -59,6 +59,33 @@ const STATES = {
       await page.goto('./');
       await page.click('#camBtn');
       await expect(page.locator('#camHelp')).toBeVisible();
+    },
+  },
+  // a phone or tablet (coarse pointer): Take photo first, the live camera a small extra
+  touch: {
+    async setup(page) { await asTouch(page); await page.goto('./'); await started(page); },
+  },
+  // a phone with three added pages: Take next page twice, the corner check on every page, and
+  // one page the edge detection is not sure about
+  touchPages: {
+    async setup(page) {
+      await asTouch(page);
+      await confidenceSequence(page, [false, undefined, true]);
+      await page.goto('./');
+      await addPhotos(page, ['page1', 'page2', 'card-front']);
+      await expect(page.locator('#camAppBtn')).toHaveText('Take next page');
+      await expect(page.locator('#nextBtn')).toBeVisible();
+      await expect(page.locator('#checkBar')).toBeVisible();
+      await expect(page.locator('.unsureNote')).toHaveCount(1);
+    },
+  },
+  // a desktop with added pages: the webcam stays the main button, no camera app button
+  desktopPages: {
+    async setup(page) {
+      await page.goto('./');
+      await addPhotos(page, ['page1', 'page2']);
+      await expect(page.locator('#camAppBtn')).toBeHidden();
+      await expect(page.locator('#nextRow')).toBeHidden();
     },
   },
   iosHint: {
