@@ -500,8 +500,11 @@ Accept when: no open issues of severity high or above.
   Shift, Tab between corners, Tab wrapping, Escape, Done, the focus back on the button), the
   look and placement radios with the arrow keys, Create scan with Enter, the focus on the
   result, the file name typed, Enter on Download and a 2-page PDF with the typed name; plus
-  Cancel taking and giving back the focus, and the camera fallback by keyboard. Chromium 154
-  tests pass locally; the goldens are unchanged. `sw.js` is `v9`. Deviations: the busy screen
+  Cancel taking and giving back the focus, and the camera fallback by keyboard. CI is green:
+  Chromium 154 tests, WebKit 137 (+17 Chromium-only skipped; the axe, target-size and
+  keyboard specs pass on both), `qpdf --check` on 67 and 65 PDFs, perf (black & white 8.40 s
+  against 8.35 s on `main`, colour 13.63 s against 13.51 s, 270 MB peak), lint and gitleaks;
+  the goldens are unchanged. `sw.js` is `v9`. Deviations: the busy screen
   stays in the page, transparent and click-through, while idle (so its status region is known
   in advance);
   Chrome 80–85 shows no focus ring on the segments (no `:focus-visible`) and Chrome 80–101
