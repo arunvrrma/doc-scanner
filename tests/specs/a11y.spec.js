@@ -98,12 +98,17 @@ test('segmented options are focusable radios with a visible focus ring', async (
     const group = page.getByRole('radiogroup', { name: await page.locator(`#${g}Lbl`).textContent() });
     await expect(group.getByRole('radio')).not.toHaveCount(0);
   }
-  await page.locator('input[name=look][value=bw]').focus();
-  await page.keyboard.press('ArrowRight'); // keyboard focus: the ring shows
+  // reached with the keyboard (Tab from the preset menu, past the source link), the segment shows the ring
+  const ring = v => page.locator(`input[name=look][value=${v}] + span`).evaluate(s => getComputedStyle(s).outlineStyle + ' ' + getComputedStyle(s).outlineWidth);
+  await page.locator('#preset').focus();
+  for (let i = 0; i < 5 && !(await page.evaluate(() => document.activeElement.name === 'look')); i++) await page.keyboard.press('Tab');
+  await expect(page.locator('input[name=look][value=bw]')).toBeFocused();
+  expect(await ring('bw')).toBe('solid 3px');
+  await page.keyboard.press('ArrowRight'); // the arrow keys choose, and the ring follows
   await expect(page.locator('input[name=look][value=grey]')).toBeChecked();
   await expect(page.locator('input[name=look][value=grey]')).toBeFocused();
-  const ring = await page.locator('input[name=look][value=grey] + span').evaluate(s => getComputedStyle(s).outlineStyle + ' ' + getComputedStyle(s).outlineWidth);
-  expect(ring).toBe('solid 3px');
+  expect(await ring('grey')).toBe('solid 3px');
+  expect(await ring('bw')).toBe('none 3px');
   await expect(page.getByRole('combobox', { name: 'Upload requirement' })).toBeVisible(); // <label for>
   await expect(page.getByRole('button', { name: 'Choose photos', exact: true })).toBeVisible();
 });
