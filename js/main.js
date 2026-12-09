@@ -9,8 +9,9 @@ import { cover } from './ui.js';
 /* ---------- state ---------- */
 // {file, name, w, h (the photo, at most 3200 px, unturned), rot (quarter turns clockwise),
 //  quad:[[x,y]x4] (tl,tr,br,bl, on the turned photo), auto (detected quad, unturned),
-//  thumb (small canvas or ImageBitmap of the turned photo), check (a camera shot whose
-//  automatic corners are not confirmed yet)}
+//  thumb (small canvas or ImageBitmap of the turned photo), check (an added photo whose
+//  automatic corners are not confirmed yet), confident (false when the edge detection was not
+//  sure about the corners; undefined counts as confident)}
 const pages = [];
 let lastUrls = [];
 const EDIT_MAX = 2048; // longest side of the photo shown in the corner editor
@@ -66,19 +67,20 @@ const turnCW = src => {
 const release = im => { if (im && im.close) im.close(); else if (im) im.width = im.height = 0; };
 
 /* ---------- loading photos ---------- */
-// Chosen photos and camera shots take the same path: each Blob goes to the worker, which
-// decodes it, finds the corners and makes a thumbnail. The page keeps the Blob itself.
-// check: camera shots, whose automatic corners the user confirms or adjusts.
-async function addPhotos(files, { check = false } = {}) {
+// Chosen photos, camera-app photos and live-camera shots take the same path: each Blob goes to
+// the worker, which decodes it, finds the corners and makes a thumbnail. The page keeps the
+// Blob itself. Every added page is marked check: the user confirms its automatic corners with
+// one tap or adjusts them, but Create scan never waits for that.
+async function addPhotos(files, { check = true } = {}) {
   if (!files.length) return;
   note('');
-  const skipped = [];
+  const skipped = [], before = pages.length;
   try {
     for (const [i, f] of files.entries()) {
       busy(true, files.length > 1 ? `Reading photo ${i + 1} of ${files.length}…` : 'Reading the photo…', true);
       try {
         const r = await call('load', { file: f });
-        pages.push({ file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check });
+        pages.push({ file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check, confident: r.confident });
       } catch (err) {
         if (err instanceof Cancelled) throw err;
         skipped.push(f.name);
@@ -88,20 +90,71 @@ async function addPhotos(files, { check = false } = {}) {
   stopWorker(); // gives its memory back between jobs
   busy(false); renderPages();
   if (skipped.length) note(skippedNote(skipped, files, pages.length > 0));
+  announceAdded(before);
+}
+/** Tells screen readers which pages were added, and in the phone's mode where to go on. */
+function announceAdded(before) {
+  const n = pages.length - before;
+  if (n <= 0) return;
+  const unsure = pages.slice(before).filter(p => p.confident === false).length;
+  let m = n === 1 ? `Page ${pages.length} added.` : `${n} pages added, ${pages.length} in all.`;
+  if (unsure) m += unsure === 1 && n === 1 ? ' Not sure about its edges: please check them.' : ` Not sure about the edges of ${unsure}: please check them.`;
+  if (touch()) m += ' Take next page adds another.';
+  say(m);
 }
 const fromInput = e => { const files = [...e.target.files]; e.target.value = ''; return files; };
 // real buttons open the (hidden) file inputs, so they work with the keyboard and screen readers
 $('fileBtn').onclick = () => $('file').click();
 $('camFileBtn').onclick = () => $('camFile').click();
-// the phone's own camera app, for its full image quality (one photo per tap)
-$('camAppBtn').onclick = () => { setRetake(null); $('camFile').click(); };
+// The phone's own camera app (the file input with capture="environment"), for its full image
+// quality: one photo per tap. "Take photo" / "Take next page" at the top and "Take next page"
+// under the list both open it. The input is clicked in the tap itself (a user gesture).
+// Afterwards the focus goes back to the button that was used.
+let camFrom = null;
+const takeWithCameraApp = e => { camFrom = e.currentTarget; setRetake(null); $('camFile').click(); };
+$('camAppBtn').onclick = takeWithCameraApp;
+$('nextBtn').onclick = takeWithCameraApp;
 $('file').addEventListener('change', e => addPhotos(fromInput(e)));
-// the camera app, when the viewfinder can't run: a new page, or the page being retaken
-$('camFile').addEventListener('change', e => {
-  const files = fromInput(e), p = retakeFor;
-  if (p && files.length && pages.includes(p)) { setRetake(null); replacePhoto(p, files[0], false); } else addPhotos(files);
+// the camera app: a new page, the page being retaken, or (when the viewfinder can't run) the
+// fallback button's photo
+$('camFile').addEventListener('change', async e => {
+  const files = fromInput(e), p = retakeFor, from = camFrom;
+  camFrom = null;
+  if (p && files.length && pages.includes(p)) { setRetake(null); await replacePhoto(p, files[0], true); } else await addPhotos(files);
+  const a = document.activeElement;
+  if (from && from.isConnected && !from.hidden && !from.disabled && (!a || a === document.body)) from.focus();
 });
-$('camBtn').onclick = () => { setRetake(null); openCamera({ onDone: files => addPhotos(files, { check: true }) }); };
+// the viewfinder in the app: lower quality than the camera app, so secondary on a phone
+$('camBtn').onclick = () => { setRetake(null); openCamera({ onDone: files => addPhotos(files) }); };
+
+/* ---------- phone or desktop ---------- */
+// A phone or tablet has a coarse primary pointer (matchMedia pointer: Chrome 41, Safari 9; its
+// change event Safari 14). There, the camera app is the main way to take photos and the
+// viewfinder is a small extra. On a desktop (fine pointer) the capture attribute is ignored
+// by browsers (it opens a plain file picker), so the webcam in the viewfinder is the main
+// button and the camera app button is hidden.
+const coarse = matchMedia('(pointer: coarse)');
+const touch = () => coarse.matches;
+if (coarse.addEventListener) coarse.addEventListener('change', () => layoutAdd());
+function layoutAdd() {
+  const t = touch(), n = pages.length;
+  $('camAppBtn').hidden = !t;
+  $('camAppBtn').textContent = n ? 'Take next page' : 'Take photo';
+  $('nextRow').hidden = !(t && n);
+  const live = $('camBtn');
+  live.textContent = t ? 'Live camera (lower quality)' : 'Take photos with the webcam';
+  live.classList.toggle('primary', !t); live.classList.toggle('minor', t);
+  if (t) live.setAttribute('aria-describedby', 'camNote'); else live.removeAttribute('aria-describedby');
+  $('liveRow').hidden = !t;
+  // the viewfinder button sits under the main ones on a phone, and beside Choose photos on a desktop
+  const home = t ? $('liveRow') : $('addRow'), before = t ? $('camNote') : $('fileBtn');
+  if (live.parentNode !== home) { const had = document.activeElement === live; home.insertBefore(live, before); if (had) live.focus(); }
+  $('camNote').textContent = 'Shows a viewfinder in the app. Its photos are lower quality than the camera app’s.';
+  $('addHint').textContent = t
+    ? 'One photo per page. Take photo opens your phone’s camera; when you come back, tap Take next page for the next page. Shoot on a dark surface in good light for the best automatic edges, then check the blue outline on each new page.'
+    : 'One photo per page. Shoot on a dark surface in good light for the best automatic edges. Take photos with the webcam, or choose photos you already have, then check the blue outline on each new page.';
+}
+layoutAdd();
 
 /* ---------- retake: the camera for one page ---------- */
 // retakeFor is the page being retaken while the viewfinder, or its file-input fallback (when
@@ -113,6 +166,8 @@ function setRetake(p) {
 }
 function retake(p) {
   setRetake(p);
+  // a phone: its camera app, opened in this tap (the user gesture); a desktop: the webcam viewfinder
+  if (touch()) { camFrom = null; $('camFile').click(); return; }
   openCamera({
     single: true, label: `Retaking page ${pages.indexOf(p) + 1}`,
     onDone: files => { if (files.length) { setRetake(null); replacePhoto(p, files[0], true); } },
@@ -126,7 +181,7 @@ async function replacePhoto(p, f, check) {
     const r = await call('load', { file: f });
     if (pages.includes(p)) {
       release(p.thumb);
-      Object.assign(p, { file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check });
+      Object.assign(p, { file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check, confident: r.confident });
       say(`Page ${pages.indexOf(p) + 1} retaken.`);
     } else release(r.thumb);
   } catch (err) {
@@ -227,8 +282,17 @@ function renderPages(focus) {
     const lbl = document.createElement('div'); lbl.className = 'muted pnum'; lbl.textContent = `Page ${num}`;
     li.append(thumb, lbl);
     if (p.check) {
+      const unsure = p.confident === false;
+      if (unsure) {
+        li.classList.add('unsure');
+        const u = document.createElement('div'); u.className = 'unsureNote'; u.id = `unsure${num}`;
+        u.textContent = 'Not sure about the edges — please check';
+        li.appendChild(u);
+      }
       const r = document.createElement('div'); r.className = 'checkRow';
-      r.append(textButton('ok', 'Edges OK', `Edges OK on page ${num}`), textButton('adjust', 'Adjust', `Adjust the edges of page ${num}`));
+      const ok = textButton('ok', 'Edges OK', `Edges OK on page ${num}`), adjust = textButton('adjust', 'Adjust', `Adjust the edges of page ${num}`);
+      if (unsure) { ok.setAttribute('aria-describedby', `unsure${num}`); adjust.setAttribute('aria-describedby', `unsure${num}`); }
+      r.append(ok, adjust);
       li.appendChild(r);
     }
     const tools = document.createElement('div'); tools.className = 'tools';
@@ -247,7 +311,9 @@ function renderPages(focus) {
   if (retakeFor) setRetake(pages.includes(retakeFor) ? retakeFor : null); // its number may have changed
   const unchecked = pages.filter(p => p.check).length;
   $('checkBar').hidden = unchecked < 2;
-  $('checkText').textContent = `Check the blue outline on the ${unchecked} new pages. Tap Edges OK, or Adjust to move the corners.`;
+  const unsure = pages.filter(p => p.check && p.confident === false).length;
+  $('checkText').textContent = `Check the blue outline on the ${unchecked} new pages. Tap Edges OK, or Adjust to move the corners.` + (unsure ? ` ${unsure === 1 ? 'One page is' : `${unsure} pages are`} marked as not sure.` : '');
+  layoutAdd();
   if (focus) focusOn(focus.page, focus.act);
 }
 
@@ -596,7 +662,7 @@ $('go').onclick = async () => {
 // workers (Chrome 80, Safari 15).
 if (!('OffscreenCanvas' in window) || !('Worker' in window)) {
   note('This browser is too old for the scanner. It needs Chrome or Edge 80 or later, or Safari 16.4 or later.');
-  $('file').disabled = true; $('fileBtn').disabled = true; $('camBtn').disabled = true; $('camAppBtn').disabled = true;
+  $('file').disabled = true; $('fileBtn').disabled = true; $('camBtn').disabled = true; $('camAppBtn').disabled = true; $('nextBtn').disabled = true;
 }
 
 /* ---------- settings UI ---------- */
