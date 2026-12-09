@@ -50,8 +50,9 @@ It is published at **https://arunvrrma.github.io/doc-scanner/**.
    app, or **Download** it. Share appears where the browser can share files (and is then
    the main button); Download is always there.
 
-The app works with a keyboard and a screen reader, and follows the system's light or dark
-setting (scan previews stay on white).
+The whole flow works from the keyboard, the controls are labelled for screen readers (automated
+checks pass; VoiceOver and TalkBack are not tested yet), and the app follows the system's
+light or dark setting (scan previews stay on white).
 
 ## Presets
 
