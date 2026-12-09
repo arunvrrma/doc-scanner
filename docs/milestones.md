@@ -275,7 +275,7 @@ Goal: publish safely.
 - [x] Size budget in CI: app shell ≤ 100 KB gzipped.
 - [x] `.github/workflows/pages.yml`: on `main` after CI passes, deploy only the app files
       with GitHub's official Pages upload and deploy actions.
-- [ ] `main` is protected (CI required, no force pushes), if M0 couldn't do it on a private
+- [x] `main` is protected (CI required, no force pushes), if M0 couldn't do it on a private
       repository.
 - [x] **Owner:** make the repository public, set Pages → Source to GitHub Actions, and
       enforce HTTPS.
@@ -545,8 +545,10 @@ Accept when: no open issues of severity high or above.
   (merge of the M8 pull request, `sw.js` `v9`) passed: gate, deploy, and the live smoke test
   on Chromium and WebKit against `https://arunvrrma.github.io/doc-scanner/` (service worker
   precaches every file, offline reload, a scan, no request outside the origin). The deployed
-  site has the app files only; the tests, docs and workflows return 404. Open: branch
-  protection on `main` (the box above), which the owner sets now that the repository is public.
+  site has the app files only; the tests, docs and workflows return 404. `main` is
+  protected: the checks `lint`, `gitleaks`, `test (chromium)`, `test (webkit)` and
+  `perf (chromium)` must pass and the branch be up to date, administrators included, with no
+  force pushes and no deletions (no review is required: there is one owner).
 - 2026-12-09 **Photo quality** (follow-up to M5, after the owner found the in-app camera's
   photos worse than the phone's camera): `takePhoto()` now asks for the largest still size the
   camera reports (`getPhotoCapabilities()`), falls back to plain `takePhoto()` if the camera
