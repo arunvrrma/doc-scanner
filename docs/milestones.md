@@ -277,7 +277,7 @@ Goal: publish safely.
       with GitHub's official Pages upload and deploy actions.
 - [ ] `main` is protected (CI required, no force pushes), if M0 couldn't do it on a private
       repository.
-- [ ] **Owner:** make the repository public, set Pages → Source to GitHub Actions, and
+- [x] **Owner:** make the repository public, set Pages → Source to GitHub Actions, and
       enforce HTTPS.
 
 Accept when: the site loads at `https://arunvrrma.github.io/doc-scanner/`, and the
@@ -540,6 +540,13 @@ Accept when: no open issues of severity high or above.
   changed (`sw.js` stays `v9`). **Owner steps:** make the repository public, Pages → Source:
   GitHub Actions, enforce HTTPS, protect `main` (see M0 and the PR); then merge, and the
   first deploy and smoke test run.
+- 2026-12-09 **M8** (live): the repository is public, Pages serves from GitHub Actions with
+  HTTPS enforced, and the `github-pages` environment only deploys `main`. The first deploy
+  (merge of the M8 pull request, `sw.js` `v9`) passed: gate, deploy, and the live smoke test
+  on Chromium and WebKit against `https://arunvrrma.github.io/doc-scanner/` (service worker
+  precaches every file, offline reload, a scan, no request outside the origin). The deployed
+  site has the app files only; the tests, docs and workflows return 404. Open: branch
+  protection on `main` (the box above), which the owner sets now that the repository is public.
 - 2026-12-09 **Photo quality** (follow-up to M5, after the owner found the in-app camera's
   photos worse than the phone's camera): `takePhoto()` now asks for the largest still size the
   camera reports (`getPhotoCapabilities()`), falls back to plain `takePhoto()` if the camera
