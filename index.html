@@ -35,6 +35,7 @@
       <div class="row centered">
         <button type="button" id="camBtn" class="primary">Take photos</button>
         <button type="button" id="fileBtn" class="primary">Choose photos</button>
+        <button type="button" id="camAppBtn">Camera app</button>
       </div>
       <input id="file" type="file" accept="image/*" multiple hidden>
       <div id="camHelp" class="mt8" hidden>
@@ -42,7 +43,7 @@
         <button type="button" id="camFileBtn" aria-describedby="camHelpText">Take or choose a photo</button>
         <input id="camFile" type="file" accept="image/*" capture="environment" hidden>
       </div>
-      <div class="muted mt8">One photo per page. Shoot on a dark surface in good light for the best automatic edges.</div>
+      <div class="muted mt8">One photo per page. Shoot on a dark surface in good light for the best automatic edges. <b>Camera app</b> opens your phone's own camera for one photo at a time, at its full quality.</div>
     </div>
     <p id="msg" class="bad" role="status"></p>
     <div id="checkBar" hidden><span id="checkText"></span><button type="button" id="checkAll">All edges OK</button></div>
