@@ -185,17 +185,17 @@ Accept when:
 ### M4: Accessibility, touch and dark mode
 Goal: usable by keyboard, screen reader and thumb.
 
-- [ ] "Choose photos" is a real `<button>`. Segmented options use visually hidden but
+- [x] "Choose photos" is a real `<button>`. Segmented options use visually hidden but
       focusable radios, with a visible focus ring.
-- [ ] Every control has a label (`<label for>` for the preset menu). The ↑ and ✕ style
+- [x] Every control has a label (`<label for>` for the preset menu). The ↑ and ✕ style
       buttons get `aria-label`s.
-- [ ] `role="status"` / `aria-live` for the busy, progress, result and error messages.
-- [ ] Corner editor:
+- [x] `role="status"` / `aria-live` for the busy, progress, result and error messages.
+- [x] Corner editor:
       - `role="dialog"`, focus moves into it and returns afterwards, Escape cancels;
       - arrow keys nudge the selected corner (Shift for larger steps);
       - Tab moves between corners.
-- [ ] All interactive targets are ≥ 44 × 44 px at a 360 px width.
-- [ ] Dark mode via `prefers-color-scheme`. Scan previews stay on white.
+- [x] All interactive targets are ≥ 44 × 44 px at a 360 px width.
+- [x] Dark mode via `prefers-color-scheme`. Scan previews stay on white.
 
 Accept when:
 - axe reports no serious or critical issues at 360 px and 1000 px, in light and dark
@@ -229,14 +229,18 @@ Edge webcam.
 ### M6: Page management
 Goal: fix a multi-page document before creating it.
 
-- [ ] Thumbnails with the outline. Reorder by drag (pointer events) and by Move
+- [x] Thumbnails with the outline. Reorder by drag (pointer events) and by Move
       earlier/later buttons.
-- [ ] Rotate, retake (opens the camera for that page), delete with undo.
-- [ ] After capture, the automatic corners are confirmed with one tap, or adjusted in the
+- [x] Rotate, retake (opens the camera for that page), delete with undo.
+- [x] After capture, the automatic corners are confirmed with one tap, or adjusted in the
       editor.
 
 Accept when: Playwright tests for reorder (drag and buttons), rotate, delete/undo and
 retake (fake camera) pass, and keyboard reorder works.
+
+**Owner to test:** dragging by the grip on Android Chrome and in the iPhone home-screen app
+(the page must not scroll while dragging, and must scroll near the top and bottom edges),
+and Retake on both phones.
 
 ### M7: Output and sharing
 Goal: get the file where it needs to go.
@@ -427,6 +431,91 @@ Accept when: no open issues of severity high or above.
   `takePhoto()` on iOS 18.4+, pausing when switching apps), torch on Android, the Edge
   webcam, and the "Take or choose a photo" fallback after denying camera access on Android
   and iPhone.
+- 2026-12-09 **M6** (page management): each page is a card in an ordered list: the
+  thumbnail with the blue outline of its corners, "Page N", and six labelled icon buttons
+  (Move earlier, Rotate, Move later, Corners, Retake, Delete; at least 44 × 44 px at a 360 px
+  width). A grip button on the thumbnail drags the page with pointer events and pointer
+  capture (touch, pen or mouse; with a mouse the whole thumbnail drags); the other cards make
+  way as it moves, the window scrolls near its top and bottom edges, and Escape cancels.
+  Keyboard: the arrow keys on the focused grip move the page by one, Home and End to the
+  ends (its description says so), and the Move buttons work with Enter or Space; the focus
+  stays with the moved page. Rotate turns the page a quarter turn clockwise (thumbnail,
+  corners and output). Retake opens the viewfinder for that page in a single-shot mode
+  ("Retaking page N") that closes after one photo and replaces the page's photo, corners and
+  rotation in place; when the camera can't start, the file-input fallback says "for page N"
+  and replaces that page. Delete keeps up to 20 deleted pages: an Undo bar (focused after a
+  delete) brings back the latest at its old position, then the one before. Camera shots
+  (and retakes) are marked for a check: "Edges OK" confirms the automatic corners with one
+  tap, "Adjust" (or Corners) opens the editor and Done confirms them, and with two or more to
+  check an "All edges OK" bar confirms them all. A `role="status"` region announces moves,
+  rotations, deletes, undo, retakes and confirmations. New `tests/specs/pages.spec.js` (8
+  tests: buttons with the scan following the new order, keyboard, drag by grip and by
+  thumbnail with Escape, rotate with the scan, delete and undo, retake with the fake camera,
+  confirming camera shots, retake through the file input when the camera is blocked).
+  CI is green: Chromium 125 tests, WebKit 113 (+11 Chromium-only skipped; the known
+  live-outline camera flake passed on its retry), `qpdf --check` on 65 and 63 PDFs, perf
+  (black & white 10.33 s against 10.32 s on `main`, 276 MB peak), lint and gitleaks; the
+  goldens are unchanged. `sw.js` is `v7`. Deviations: the
+  check of camera shots does not block Create scan (an unchecked page uses its automatic
+  corners); photos chosen from files are not marked for a check; the keyboard reorder is
+  on the grip rather than Alt+arrow (Alt+Left is the browser's Back); retaking resets the
+  page's rotation.
+  **Owner to test:** dragging by the grip on Android Chrome and in the iPhone home-screen app
+  (no page scroll while dragging, scrolling near the edges, a long list), Retake on both
+  phones, and the Undo bar staying in view while scrolling a long list.
+- 2026-12-09 **M4** (accessibility, touch and dark mode, built on M6): "Choose photos" and the
+  camera-app fallback ("Take or choose a photo") are real buttons that open the hidden file
+  inputs; the fallback button takes the focus when the camera can't start and is described by
+  the explanation. The segmented options are real radios in labelled radio groups, invisible
+  but covering their whole segment, so they take taps, focus and the arrow keys, and the
+  segment shows a 3 px focus ring (`:focus-visible`: Chrome 86, Safari 15.4; WebKit doesn't
+  count the focus an arrow key moves between radios as `:focus-visible`, so a class set by key
+  presses inside the group keeps the ring there). The preset menu,
+  the custom Min and Max fields and every page button have labels (M6 had already replaced the
+  ↑ and ✕ buttons with labelled icon buttons). The busy text, the photo messages, the share
+  message and the result line are `role="status"` regions that stay in the page while empty,
+  so screen readers know them before they change. While the busy screen, the corner editor or
+  the camera is open, the page behind is `inert` (Chrome 102, Safari 15.5; a new `js/ui.js`
+  keeps track of which overlays are open); Cancel takes the focus during a scan, the focus goes
+  back where it was afterwards, and the result's heading (described by the result line) takes
+  it when the scan is ready. The corner editor is a labelled modal dialog ("Corners of page
+  N"): the focus starts on the first corner, the corners are 44 px buttons ("Top-left corner"
+  and so on), Tab goes through them and then the buttons and wraps round, the arrow keys move
+  the focused corner 1 px on screen (10 px with Shift) with the magnifier, Escape cancels, and
+  the focus returns to the button that opened it. Every button, link, field and radio segment
+  is at least 44 × 44 px at 360 px (the portal source link gets a taller tap area without
+  moving the text). Dark mode follows `prefers-color-scheme` (Chrome 76, Safari 12.1) with
+  `color-scheme: light dark` and the `color-scheme` meta (Chrome 81, Safari 13 / 12.1) for the
+  form controls; the scan previews stay on white. New specs: `tests/specs/a11y.spec.js` runs
+  axe-core (the existing dev dependency, evaluated by Playwright, so the strict CSP stays on
+  and no CSP violation is recorded) on eight states (empty; pages with a skipped HEIC message,
+  the Undo bar and the custom size fields; the result; the corner editor; the camera help; the
+  iOS hint; and, with Chromium's fake camera, the viewfinder and camera shots waiting for a
+  check) at 360 and 1000 px in light and dark mode: no violations of any impact (on the M6 base
+  the same checks found `select-name` and `label` (serious) everywhere, `region` in the editor,
+  and buttons, the preset menu and fields 36–40 px high). It also checks the target sizes of
+  every state at 360 px, no sideways scrolling, the dark colours and the white previews.
+  `tests/specs/keyboard.spec.js`: Tab to Choose photos, Enter (the file chooser is answered),
+  reorder with the arrow keys on the grip, the corner editor with Space and Enter (nudge,
+  Shift, Tab between corners, Tab wrapping, Escape, Done, the focus back on the button), the
+  look and placement radios with the arrow keys, Create scan with Enter, the focus on the
+  result, the file name typed, Enter on Download and a 2-page PDF with the typed name; plus
+  Cancel taking and giving back the focus, and the camera fallback by keyboard. CI is green:
+  Chromium 154 tests, WebKit 137 (+17 Chromium-only skipped; the axe, target-size and
+  keyboard specs pass on both), `qpdf --check` on 67 and 65 PDFs, perf (black & white 8.40 s
+  against 8.35 s on `main`, colour 13.63 s against 13.51 s, 270 MB peak), lint and gitleaks;
+  the goldens are unchanged. `sw.js` is `v9`. Deviations: the busy screen
+  stays in the page, transparent and click-through, while idle (so its status region is known
+  in advance);
+  Chrome 80–85 shows no focus ring on the segments (no `:focus-visible`) and Chrome 80–101
+  doesn't make the page inert (the editor's Tab wrapping still keeps the focus in it); axe's
+  checks are automatic and cannot judge how well the announcements read.
+  **Owner to test:** VoiceOver on iPhone (the home-screen app and Safari) and TalkBack on
+  Android Chrome: adding photos, the page buttons, the busy and result announcements, the
+  corner editor (moving a corner with swipes is not possible there; Done after dragging); dark
+  mode on both phones and Windows Edge (system setting on and off while the app is open);
+  "Choose photos" and "Take or choose a photo" opening the picker and the camera app on both
+  phones.
 - 2026-12-09 **M8** (go public, prepared; owner steps pending): the pre-publish checklist is
   in the PR with the command behind each item. Every author and committer in the history is
   a noreply address: `arunvrrma` for every commit made locally, and on the five pull-request
@@ -448,6 +537,6 @@ Accept when: no open issues of severity high or above.
   line only: the pinned `uses:` line of the Pages upload action in `pages.yml`; any other
   occurrence still fails. It also skips a worktree's `.git` file. README now names the live
   URL, the camera, the iPhone hint setting, the size budget and the deploy. No app file
-  changed (`sw.js` stays `v5`). **Owner steps:** make the repository public, Pages → Source:
+  changed (`sw.js` stays `v9`). **Owner steps:** make the repository public, Pages → Source:
   GitHub Actions, enforce HTTPS, protect `main` (see M0 and the PR); then merge, and the
   first deploy and smoke test run.
