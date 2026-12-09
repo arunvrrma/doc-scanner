@@ -592,8 +592,10 @@ Accept when: no open issues of severity high or above.
   phone with pages and an unsure page, desktop with pages). The phone mode is simulated with a
   stubbed `matchMedia` in the tests (Chromium's and WebKit's touch emulation differ). The
   "not sure" flag is faked by wrapping `Worker` in the test, not by code in the app.
-  `sw.js` is `v11`. Tested: Chromium and WebKit in CI with scripted file choosers, Chromium's
-  fake camera for the viewfinder. **Not tested on a phone:** the camera app, what it returns,
+  CI is green: Chromium 180 tests, WebKit 159 (+21 Chromium-only skipped, no retries),
+  `qpdf --check` on 72 and 70 PDFs, perf (black & white 8.14 s against 8.13 s on `main`, 272 MB
+  peak), lint and gitleaks; the goldens are unchanged. `sw.js` is `v11`. Tested: Chromium and
+  WebKit in CI with scripted file choosers, Chromium's fake camera for the viewfinder. **Not tested on a phone:** the camera app, what it returns,
   and the layout on real devices. Deviations: no "Take next page" under the list on a
   desktop (there is no camera app to open); Choose photos is a plain button on a phone, no
   longer primary; "All edges OK" also confirms pages marked not sure.
