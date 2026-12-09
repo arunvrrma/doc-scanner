@@ -620,6 +620,13 @@ const fitHints = { fill:'Stretches each photo to a full A4 page. Best for A4 pap
   card:'Prints cards at real ID-card size, two per page (e.g. Aadhaar front and back on one sheet).' };
 document.querySelectorAll('input[name=fit]').forEach(r => r.onchange = () => { $('fitHint').textContent = fitHints[radio('fit')]; $('orientBox').style.display = radio('fit') === 'card' ? 'none' : ''; });
 $('fitHint').textContent = fitHints.fill;
+// The focus ring of the segmented options: :focus-visible, plus .kbd while they are used with
+// the keyboard, because WebKit doesn't count the focus an arrow key moves as :focus-visible.
+document.querySelectorAll('.seg').forEach(seg => {
+  seg.addEventListener('keydown', () => seg.classList.add('kbd'));
+  seg.addEventListener('pointerdown', () => seg.classList.remove('kbd'));
+  seg.addEventListener('focusout', e => { if (!seg.contains(e.relatedTarget)) seg.classList.remove('kbd'); });
+});
 
 /* ---------- launch shortcuts: ?preset=<id>&fit=<fill|keep|card> ---------- */
 {

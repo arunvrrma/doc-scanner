@@ -108,6 +108,9 @@ test('segmented options are focusable radios with a visible focus ring', async (
   await expect(page.locator('input[name=look][value=grey]')).toBeChecked();
   await expect(page.locator('input[name=look][value=grey]')).toBeFocused();
   expect(await ring('grey')).toBe('solid 3px');
+  await expect(page.locator('#look')).toHaveClass(/\bkbd\b/); // the ring's fallback for WebKit
+  await page.keyboard.press('Tab'); // leaving the group ends it
+  await expect(page.locator('#look')).not.toHaveClass(/\bkbd\b/);
   expect(await ring('bw')).toBe('none 3px');
   await expect(page.getByRole('combobox', { name: 'Upload requirement' })).toBeVisible(); // <label for>
   await expect(page.getByRole('button', { name: 'Choose photos', exact: true })).toBeVisible();

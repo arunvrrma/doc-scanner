@@ -468,7 +468,9 @@ Accept when: no open issues of severity high or above.
   inputs; the fallback button takes the focus when the camera can't start and is described by
   the explanation. The segmented options are real radios in labelled radio groups, invisible
   but covering their whole segment, so they take taps, focus and the arrow keys, and the
-  segment shows a 3 px focus ring (`:focus-visible`: Chrome 86, Safari 15.4). The preset menu,
+  segment shows a 3 px focus ring (`:focus-visible`: Chrome 86, Safari 15.4; WebKit doesn't
+  count the focus an arrow key moves between radios as `:focus-visible`, so a class set by key
+  presses inside the group keeps the ring there). The preset menu,
   the custom Min and Max fields and every page button have labels (M6 had already replaced the
   ↑ and ✕ buttons with labelled icon buttons). The busy text, the photo messages, the share
   message and the result line are `role="status"` regions that stay in the page while empty,
