@@ -298,6 +298,59 @@ window.Scenes = (() => {
       expect: 'ok', seed: 16, frame: [2400, 3200], paper: CREAM, bg: { type: 'solid', rgb: [78, 72, 68], var: 8 }, noise: 16, soft: 4, jpeg: 0.22,
       page: { aspect: 0.707, fill: 0.78, roll: 12, pitch: 15, yaw: -10 },
     },
+    // Scenes 18-25 were added after the detector was tuned on the ones above: nothing was
+    // adjusted for them.
+    low_contrast_shadow: {
+      desc: 'light paper on a light table, with a light gradient and a soft shadow bar across both',
+      expect: 'ok', seed: 18, frame: [2400, 3200], paper: [240, 238, 230], bg: { type: 'solid', rgb: [204, 198, 188], var: 8 }, noise: 4,
+      light: { grad: { angle: 70, a: 1.0, b: 0.6 }, shadow: { angle: -30, cx: 0.4, cy: 0.5, width: 420, soft: 60, k: 0.7 } },
+      page: { aspect: 0.707, fill: 0.8, roll: -7, pitch: 9, yaw: 5 },
+    },
+    noisy_low_contrast: {
+      desc: 'light paper on a light table, noisy, soft and JPEG quality 30',
+      expect: 'ok', seed: 19, frame: [2400, 3200], paper: [240, 238, 230], bg: { type: 'solid', rgb: [205, 200, 190], var: 8 }, noise: 14, soft: 3.5, jpeg: 0.3,
+      page: { aspect: 0.707, fill: 0.78, roll: 8, pitch: 10, yaw: -6 },
+    },
+    yellow_pad_wood: {
+      desc: 'yellow legal pad on a wood table',
+      expect: 'ok', seed: 20, frame: [2400, 3200], paper: [240, 222, 120], bg: { type: 'wood' }, noise: 4,
+      page: { aspect: 0.707, fill: 0.74, roll: -15, pitch: 12, yaw: 10 },
+    },
+    dark_booklet: {
+      desc: 'a dark navy booklet on a light table (the page is darker than the table)',
+      expect: 'ok', seed: 21, frame: [2400, 3200], paper: [38, 44, 78], bg: { type: 'solid', rgb: [200, 196, 188], var: 8 }, noise: 3,
+      page: { aspect: 0.75, fill: 0.7, roll: 10, pitch: 8, yaw: -5 },
+    },
+    small_page_clutter: {
+      desc: 'a page filling half the frame on a wood table with a pen, a coin, a sheet and a phone',
+      expect: 'ok', seed: 22, frame: [2400, 3200], paper: CREAM, bg: { type: 'wood' }, noise: 4,
+      page: { aspect: 0.707, fill: 0.5, roll: -20, pitch: 10, yaw: 8, cx: 0.5, cy: 0.42 },
+      overlays: [
+        { type: 'sheet', c: [0.5, 0.86], w: 800, h: 480, angle: 4, paper: [246, 244, 238] },
+        { type: 'block', c: [0.84, 0.3], w: 300, h: 560, angle: -8 },
+        { type: 'coin', c: [0.12, 0.8], r: 100 },
+        { type: 'pen', a: [0.1, 0.62], b: [0.9, 0.7], r: 15 },
+      ],
+    },
+    two_thumbs: {
+      desc: 'two thumbs holding the page by the middle of its left and right edges, strong perspective',
+      expect: 'ok', seed: 23, frame: [2400, 3200], paper: CREAM, bg: { type: 'solid', rgb: [60, 56, 52], var: 8 }, noise: 4,
+      light: { grad: { angle: 20, a: 1.0, b: 0.65 } },
+      page: { aspect: 0.707, fill: 0.8, roll: 8, pitch: 26, yaw: 15 },
+      overlays: [{ type: 'finger-edge', edge: 3, t: 0.45, depth: 130, len: 520, r: 90 }, { type: 'finger-edge', edge: 1, t: 0.55, depth: 130, len: 520, r: 90 }],
+    },
+    landscape_page: {
+      desc: 'a landscape page in a landscape frame, turned 20 degrees',
+      expect: 'ok', seed: 24, frame: [3200, 2400], paper: CREAM, bg: { type: 'solid', rgb: [64, 60, 56], var: 8 }, noise: 4,
+      page: { aspect: 1.414, fill: 0.8, roll: 20, pitch: 10, yaw: -8 },
+    },
+    thumb_corner_shadow: {
+      desc: 'a thumb over the top-left corner and a shadow bar across the page',
+      expect: 'ok', seed: 25, frame: [2400, 3200], paper: CREAM, bg: { type: 'solid', rgb: [92, 86, 80], var: 8 }, noise: 4,
+      light: { shadow: { angle: -25, cx: 0.5, cy: 0.5, width: 500, soft: 25, k: 0.5 } },
+      page: { aspect: 0.707, fill: 0.8, roll: -6, pitch: 8, yaw: 6 },
+      overlays: [{ type: 'finger-corner', corner: 0, depth: 170, len: 520, r: 100 }],
+    },
     no_document: {
       desc: 'a wood table, a coin and a pen, no page at all',
       expect: 'fallback', seed: 17, frame: [2400, 3200], paper: CREAM, bg: { type: 'wood' }, noise: 3, none: true,
@@ -305,9 +358,41 @@ window.Scenes = (() => {
     },
   };
 
-  /** Draws scene `id`. Returns {canvas, truth (null when there is no document), W, H}. */
+  /**
+   * A random scene (for the sweep): a page of random size, pose, paper and table, with
+   * random noise, shadow, finger and clutter. The page is always fully inside the frame.
+   */
+  function random(seed) {
+    const r = mulberry(seed * 104729 + 7), pick = a => a[Math.floor(r() * a.length)], between = (a, b) => a + (b - a) * r();
+    const land = r() < 0.2, frame = land ? [3200, 2400] : [2400, 3200];
+    const bgs = [
+      { type: 'solid', rgb: [40, 36, 34], var: 6 }, { type: 'solid', rgb: [90, 84, 78], var: 8 }, { type: 'solid', rgb: [150, 145, 138], var: 8 },
+      { type: 'solid', rgb: [206, 200, 188], var: 8 }, { type: 'wood' }, { type: 'tiles', rgb: [140, 140, 136], grout: [230, 230, 226], angle: between(-10, 10), period: between(350, 600), width: 7 },
+    ];
+    const papers = [[250, 248, 242], [255, 255, 255], [240, 238, 230], [240, 222, 120], [225, 235, 245]];
+    const bg = pick(bgs), paper = pick(papers);
+    const spec = {
+      desc: `random ${seed}`, expect: 'ok', seed: 1000 + seed, frame, paper, bg, noise: between(3, 10), soft: between(2, 3.5),
+      page: { aspect: land ? 1.414 : 0.707, fill: between(0.55, 0.88), roll: between(-32, 32), pitch: between(0, 30), yaw: between(-20, 20), cx: 0.5 + between(-0.05, 0.05), cy: 0.5 + between(-0.05, 0.05) },
+      overlays: [],
+    };
+    if (r() < 0.4) spec.light = { shadow: { angle: between(-60, 60), cx: between(0.3, 0.7), cy: between(0.3, 0.7), width: between(300, 700), soft: between(15, 80), k: between(0.45, 0.8) } };
+    else if (r() < 0.5) spec.light = { grad: { angle: between(0, 180), a: 1.05, b: between(0.5, 0.9) }, vignette: 0.2 };
+    if (r() < 0.3) spec.overlays.push({ type: 'finger-edge', edge: Math.floor(r() * 4), t: between(0.3, 0.7), depth: between(100, 160), len: 520, r: between(80, 100) });
+    if (r() < 0.3) spec.overlays.push({ type: 'pen', a: [between(0, 0.3), between(0.02, 0.98)], b: [between(0.6, 1), between(0.02, 0.98)], r: 14 });
+    if (r() < 0.2) spec.jpeg = between(0.2, 0.5);
+    // the whole page must be in the frame: shrink it until it is
+    for (let k = 0; k < 20; k++) {
+      const q = pose({ W: frame[0], H: frame[1], ...spec.page });
+      if (q.every(([x, y]) => x > 0.012 * frame[0] && x < 0.988 * frame[0] && y > 0.012 * frame[1] && y < 0.988 * frame[1])) break;
+      spec.page.fill *= 0.96;
+    }
+    return spec;
+  }
+
+  /** Draws scene `id` (or a spec from random()). Returns {canvas, truth (null when there is no document), W, H}. */
   async function make(id) {
-    const S = SCENES[id], [W, H] = S.frame, rnd = mulberry(S.seed * 7919);
+    const S = typeof id === 'object' ? id : SCENES[id], [W, H] = S.frame, rnd = mulberry(S.seed * 7919);
     const truth = S.none ? null : pose({ W, H, ...S.page });
     const bgAt = background(S, rnd), lit = lighting(S, W, H), soft = S.soft || 2.2;
     const canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -362,5 +447,5 @@ window.Scenes = (() => {
     return { canvas, truth, W, H };
   }
 
-  return { list: Object.entries(SCENES).map(([id, s]) => ({ id, desc: s.desc, expect: s.expect })), make };
+  return { random, list: Object.entries(SCENES).map(([id, s]) => ({ id, desc: s.desc, expect: s.expect })), make };
 })();

@@ -4,11 +4,11 @@
 //
 // Messages in: {id, op, ...args}. Out: {id, progress:text} while working, then
 // {id, value} or {id, error}. Ops:
-//   load {file}                 -> {w, h, quad, thumb: ImageBitmap}
+//   load {file}                 -> {w, h, quad, confident, thumb: ImageBitmap}
 //   view {file, rot, max}       -> ImageBitmap of the turned photo, longest side <= max
 //   scan {pages, fit, orient, look, fmt, minB, maxB, startDpi, presetQ} -> see size.js
 import { dist, homography, isConvex, layoutSheets, px, unturnQuad } from './geometry.js';
-import { detectQuad } from './detect.js';
+import { detectDocument } from './edges.js';
 import { free } from './encode.js';
 import { makeScan } from './size.js';
 
@@ -166,7 +166,8 @@ const ops = {
     try {
       const s = THUMB / Math.max(src.width, src.height);
       const thumb = scaled(src, Math.max(1, Math.round(src.width * s)), Math.max(1, Math.round(src.height * s)));
-      return [{ w:src.width, h:src.height, quad:detectQuad(src), thumb }, [thumb]];
+      const { quad, confident } = detectDocument(src); // on the decoded photo, up to 3200 px
+      return [{ w:src.width, h:src.height, quad, confident, thumb }, [thumb]];
     } finally { free(src); }
   },
   async view({ file, rot, max }) {

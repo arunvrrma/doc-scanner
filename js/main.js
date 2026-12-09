@@ -9,6 +9,7 @@ import { cover } from './ui.js';
 /* ---------- state ---------- */
 // {file, name, w, h (the photo, at most 3200 px, unturned), rot (quarter turns clockwise),
 //  quad:[[x,y]x4] (tl,tr,br,bl, on the turned photo), auto (detected quad, unturned),
+//  confident (false when the detector found no sure edges and fell back to the whole photo),
 //  thumb (small canvas or ImageBitmap of the turned photo), check (a camera shot whose
 //  automatic corners are not confirmed yet)}
 const pages = [];
@@ -78,7 +79,7 @@ async function addPhotos(files, { check = false } = {}) {
       busy(true, files.length > 1 ? `Reading photo ${i + 1} of ${files.length}…` : 'Reading the photo…', true);
       try {
         const r = await call('load', { file: f });
-        pages.push({ file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check });
+        pages.push({ file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, confident: r.confident, thumb: r.thumb, check });
       } catch (err) {
         if (err instanceof Cancelled) throw err;
         skipped.push(f.name);
@@ -126,7 +127,7 @@ async function replacePhoto(p, f, check) {
     const r = await call('load', { file: f });
     if (pages.includes(p)) {
       release(p.thumb);
-      Object.assign(p, { file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, thumb: r.thumb, check });
+      Object.assign(p, { file: f, name: f.name, w: r.w, h: r.h, rot: 0, quad: r.quad, auto: r.quad, confident: r.confident, thumb: r.thumb, check });
       say(`Page ${pages.indexOf(p) + 1} retaken.`);
     } else release(r.thumb);
   } catch (err) {
