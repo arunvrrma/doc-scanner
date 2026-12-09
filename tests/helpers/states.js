@@ -54,7 +54,7 @@ const STATES = {
   cameraHelp: {
     async setup(page) {
       await page.addInitScript(() => {
-        navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no camera here', 'NotAllowedError'));
+        MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('no camera here', 'NotAllowedError'));
       });
       await page.goto('./');
       await page.click('#camBtn');

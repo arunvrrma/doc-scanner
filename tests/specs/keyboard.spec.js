@@ -146,7 +146,7 @@ test('keyboard: Cancel takes the focus while scanning, and the focus comes back 
 
 test('the camera help button takes the focus and is described by the explanation', async ({ page }) => {
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no camera here', 'NotAllowedError'));
+    MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('no camera here', 'NotAllowedError'));
   });
   const nextChooser = choosers(page);
   await page.goto('./');
