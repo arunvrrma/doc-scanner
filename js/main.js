@@ -4,6 +4,7 @@
 import { PRESETS, byteLimits, defaultStem, cleanStem, fileNames } from './presets.js';
 import { fullQuad, orderQuad, rotateQuadCW, turnQuad, turnedSize } from './geometry.js';
 import { openCamera } from './capture.js';
+import { cover } from './ui.js';
 
 /* ---------- state ---------- */
 // {file, name, w, h (the photo, at most 3200 px, unturned), rot (quarter turns clockwise),
@@ -16,10 +17,24 @@ const EDIT_MAX = 2048; // longest side of the photo shown in the corner editor
 
 const $ = id => document.getElementById(id);
 const radio = name => document.querySelector(`input[name=${name}]:checked`).value;
+// The busy screen covers the page. Its text is a status for screen readers; Cancel, when
+// offered, takes the focus, and the focus goes back where it was afterwards.
+let busyFrom = null;
 const busy = (on, text = 'Working…', cancellable = false) => {
-  $('busyText').textContent = text; $('cancel').hidden = !cancellable; $('busy').classList.toggle('on', on);
+  const box = $('busy'), was = box.classList.contains('on');
+  if (on && !was) busyFrom = document.activeElement;
+  $('busyText').textContent = on ? text : '';
+  $('cancel').hidden = !(on && cancellable);
+  box.classList.toggle('on', on);
+  if (on && cancellable && !box.contains(document.activeElement)) $('cancel').focus();
+  cover('busy', on);
+  if (!on && was) {
+    const a = document.activeElement, f = busyFrom; busyFrom = null;
+    if ((!a || a === document.body || box.contains(a)) && f && f.isConnected) f.focus();
+  }
 };
-const note = m => { $('msg').textContent = m; $('msg').hidden = !m; };
+// messages stay in the page while empty (role="status"), so they are announced when they change
+const note = m => { $('msg').textContent = m; };
 
 /* ---------- the pipeline worker ---------- */
 class Cancelled extends Error { constructor() { super('Cancelled'); } }
@@ -75,6 +90,9 @@ async function addPhotos(files, { check = false } = {}) {
   if (skipped.length) note(skippedNote(skipped, files, pages.length > 0));
 }
 const fromInput = e => { const files = [...e.target.files]; e.target.value = ''; return files; };
+// real buttons open the (hidden) file inputs, so they work with the keyboard and screen readers
+$('fileBtn').onclick = () => $('file').click();
+$('camFileBtn').onclick = () => $('camFile').click();
 $('file').addEventListener('change', e => addPhotos(fromInput(e)));
 // the camera app, when the viewfinder can't run: a new page, or the page being retaken
 $('camFile').addEventListener('change', e => {
@@ -89,7 +107,7 @@ $('camBtn').onclick = () => { setRetake(null); openCamera({ onDone: files => add
 let retakeFor = null;
 function setRetake(p) {
   retakeFor = p;
-  $('camFileLbl').textContent = p ? `Take or choose a photo for page ${pages.indexOf(p) + 1}` : 'Take or choose a photo';
+  $('camFileBtn').textContent = p ? `Take or choose a photo for page ${pages.indexOf(p) + 1}` : 'Take or choose a photo';
 }
 function retake(p) {
   setRetake(p);
@@ -132,7 +150,7 @@ function skippedNote(names, files, othersAdded) {
   return parts.join(' ');
 }
 
-function alertMsg(m) { out = null; $('nameBox').hidden = true; $('shareMsg').hidden = true; $('result').hidden = false; $('resInfo').textContent = ''; const sp = document.createElement('span'); sp.className = 'bad'; sp.textContent = m; $('resInfo').appendChild(sp); $('resFiles').innerHTML = ''; $('resPreview').innerHTML = ''; }
+function alertMsg(m) { out = null; $('nameBox').hidden = true; $('shareMsg').textContent = ''; $('result').hidden = false; $('resInfo').textContent = ''; const sp = document.createElement('span'); sp.className = 'bad'; sp.textContent = m; $('resInfo').appendChild(sp); $('resFiles').innerHTML = ''; $('resPreview').innerHTML = ''; }
 
 /* ---------- page list ---------- */
 // Each page is a card: the thumbnail with its outline, a grip to drag it (or to move it with
@@ -367,11 +385,16 @@ $('pages').addEventListener('pointercancel', e => { if (drag && e.pointerId === 
 document.addEventListener('keydown', e => { if (drag && e.key === 'Escape') { e.preventDefault(); endDrag(false); } });
 
 /* ---------- corner editor ---------- */
-// ed.img is the turned photo at up to EDIT_MAX px; ed.W × ed.H is the turned photo's size in
-// the pixels the quad uses, and ed.k = ed.img.width / ed.W.
+// A dialog over the page. ed.img is the turned photo at up to EDIT_MAX px; ed.W × ed.H is the
+// turned photo's size in the pixels the quad uses, and ed.k = ed.img.width / ed.W.
+// Keyboard: the focus starts on the first corner and Tab goes through the corners, then the
+// buttons (and round again); the arrow keys move the focused corner by 1 px on screen (10 px
+// with Shift); Escape cancels. The focus goes back to the button that opened it.
 let ed = null;
+const CORNERS = ['Top-left corner', 'Top-right corner', 'Bottom-right corner', 'Bottom-left corner'];
+const NUDGE = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 async function openEditor(i) {
-  const p = pages[i];
+  const p = pages[i], opener = document.activeElement;
   busy(true, 'Opening the photo…');
   let img;
   try { img = await call('view', { file: p.file, rot: p.rot, max: EDIT_MAX }); }
@@ -379,30 +402,52 @@ async function openEditor(i) {
   finally { stopWorker(); }
   busy(false);
   const [W, H] = turnedSize(p.w, p.h, p.rot);
-  ed = { i, quad: p.quad.map(v => v.slice()), rot: p.rot, img, W, H, k: img.width / W };
+  ed = { i, page: p, opener, quad: p.quad.map(v => v.slice()), rot: p.rot, img, W, H, k: img.width / W };
+  $('editor').setAttribute('aria-label', `Corners of page ${i + 1}`);
   $('editor').classList.add('on');
+  cover('editor', true);
   layoutEditor();
+  ed.handles[0].focus();
 }
 function layoutEditor() {
   const wrap = $('edWrap'), c = $('edCanvas');
+  const had = ed.handles ? ed.handles.indexOf(document.activeElement) : -1; // keep the focused corner
   wrap.querySelectorAll('.handle').forEach(h => h.remove());
   const W = wrap.clientWidth - 40, H = wrap.clientHeight - 40;
   const s = Math.min(W / ed.W, H / ed.H);
   c.width = Math.round(ed.W * s); c.height = Math.round(ed.H * s);
   ed.scale = s;
   ed.handles = ed.quad.map((pt, k) => {
-    const h = document.createElement('div'); h.className = 'handle'; wrap.appendChild(h);
-    h.addEventListener('pointerdown', ev => { h.setPointerCapture(ev.pointerId); ed.drag = k; ev.preventDefault(); });
-    h.addEventListener('pointermove', ev => { if (ed.drag !== k) return; moveHandle(k, ev); });
-    const end = () => { ed.drag = null; $('loupe').style.display = 'none'; };
+    const h = document.createElement('button'); h.type = 'button'; h.className = 'handle';
+    h.setAttribute('aria-label', CORNERS[k]); h.setAttribute('aria-describedby', 'edHint');
+    wrap.appendChild(h);
+    h.addEventListener('pointerdown', ev => { h.setPointerCapture(ev.pointerId); ed.drag = k; ev.preventDefault(); h.focus(); });
+    h.addEventListener('pointermove', ev => {
+      if (ed.drag !== k) return;
+      const r = c.getBoundingClientRect();
+      placeCorner(k, ev.clientX - r.left, ev.clientY - r.top);
+    });
+    const end = () => { if (ed) ed.drag = null; hideLoupe(); };
     h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+    h.addEventListener('keydown', ev => {
+      const d = NUDGE[ev.key];
+      if (!d || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      ev.preventDefault();
+      const step = ev.shiftKey ? 10 : 1;
+      placeCorner(k, ed.quad[k][0] * ed.scale + d[0] * step, ed.quad[k][1] * ed.scale + d[1] * step);
+    });
+    h.addEventListener('keyup', ev => { if (NUDGE[ev.key]) hideLoupe(); });
+    h.addEventListener('blur', hideLoupe);
     return h;
   });
   drawEditor();
+  if (had >= 0) ed.handles[had].focus();
 }
-function moveHandle(k, ev) {
-  const r = $('edCanvas').getBoundingClientRect();
-  const x = Math.max(0, Math.min(r.width, ev.clientX - r.left)), y = Math.max(0, Math.min(r.height, ev.clientY - r.top));
+const hideLoupe = () => { $('loupe').style.display = 'none'; };
+/** Puts corner k at (x, y) in CSS px on the canvas, inside the photo, and shows the magnifier. */
+function placeCorner(k, x, y) {
+  const c = $('edCanvas');
+  x = Math.max(0, Math.min(c.width, x)); y = Math.max(0, Math.min(c.height, y));
   ed.quad[k] = [x / ed.scale, y / ed.scale];
   drawEditor();
   // magnifier
@@ -412,7 +457,7 @@ function moveHandle(k, ev) {
   lx.fillStyle = '#000'; lx.fillRect(0, 0, sz, sz);
   lx.drawImage(ed.img, (sx - regionSrc / 2) * ed.k, (sy - regionSrc / 2) * ed.k, regionSrc * ed.k, regionSrc * ed.k, 0, 0, sz, sz);
   lx.strokeStyle = '#ff3b30'; lx.lineWidth = 1; lx.beginPath(); lx.moveTo(sz/2, 0); lx.lineTo(sz/2, sz); lx.moveTo(0, sz/2); lx.lineTo(sz, sz/2); lx.stroke();
-  const cr = $('edCanvas'), off = cr.offsetLeft, offT = cr.offsetTop;
+  const off = c.offsetLeft, offT = c.offsetTop;
   L.style.display = 'block';
   L.style.left = (off + x - sz / 2) + 'px';
   L.style.top = (offT + y - sz - 40 < 0 ? offT + y + 40 : offT + y - sz - 40) + 'px';
@@ -424,7 +469,12 @@ function drawEditor() {
   x.beginPath(); ed.quad.forEach(([a, b], k) => k ? x.lineTo(a * s, b * s) : x.moveTo(a * s, b * s)); x.closePath(); x.fill(); x.stroke();
   ed.handles.forEach((h, k) => { h.style.left = (c.offsetLeft + ed.quad[k][0] * s) + 'px'; h.style.top = (c.offsetTop + ed.quad[k][1] * s) + 'px'; });
 }
-const closeEditor = () => { $('editor').classList.remove('on'); release(ed.img); ed = null; };
+const closeEditor = () => { $('editor').classList.remove('on'); hideLoupe(); cover('editor', false); release(ed.img); ed = null; };
+function cancelEditor() {
+  const { page, opener } = ed;
+  closeEditor();
+  if (opener && opener.isConnected && !opener.disabled) opener.focus(); else focusOn(page, 'corners');
+}
 $('edAuto').onclick = () => { const p = pages[ed.i]; ed.quad = turnQuad(p.auto, ed.rot, p.w, p.h); drawEditor(); };
 $('edFull').onclick = () => { ed.quad = fullQuad({ width: ed.W, height: ed.H }); drawEditor(); };
 $('edRot').onclick = () => {
@@ -434,14 +484,24 @@ $('edRot').onclick = () => {
   [ed.W, ed.H] = [ed.H, ed.W]; ed.rot = (ed.rot + 1) % 4;
   layoutEditor();
 };
-$('edCancel').onclick = closeEditor;
+$('edCancel').onclick = cancelEditor;
 $('edDone').onclick = () => {
   const p = pages[ed.i];
   for (; p.rot !== ed.rot; p.rot = (p.rot + 1) % 4) { const t = p.thumb; p.thumb = turnCW(t); release(t); }
   p.quad = orderQuad(ed.quad);
   p.check = false; // the corners were looked at
   closeEditor(); renderPages({ page: p, act: 'corners' });
+  say(`Corners of page ${pages.indexOf(p) + 1} saved.`);
 };
+// Escape cancels; Tab stays inside the dialog (round from the last control to the first)
+document.addEventListener('keydown', e => { if (ed && e.key === 'Escape') { e.preventDefault(); cancelEditor(); } });
+$('editor').addEventListener('keydown', e => {
+  if (!ed || e.key !== 'Tab') return;
+  const all = [...ed.handles, ...$('edBar').querySelectorAll('button')];
+  const first = all[0], last = all[all.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 window.addEventListener('resize', () => { if (ed) layoutEditor(); });
 
 /* ---------- result: file name, Share and Download ---------- */
@@ -460,10 +520,10 @@ $('fileName').addEventListener('change', () => { if (out) $('fileName').value = 
 // ChromeOS). canShare says whether this browser will share these files.
 const canShareFiles = files => { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files })); } catch { return false; } };
 function shareFiles() {
-  const msg = $('shareMsg'); msg.hidden = true;
+  const msg = $('shareMsg'); msg.textContent = '';
   const fail = e => {
     if (e && e.name === 'AbortError') return; // the share sheet was closed
-    msg.textContent = 'Sharing did not work' + (e && e.message ? ` (${e.message})` : '') + '. Use Download instead.'; msg.hidden = false;
+    msg.textContent = 'Sharing did not work' + (e && e.message ? ` (${e.message})` : '') + '. Use Download instead.';
   };
   // called straight from the click: share() needs the user's tap
   try { navigator.share({ files: asFiles(currentNames()) }).catch(fail); } catch (e) { fail(e); }
@@ -481,7 +541,7 @@ function showResult(res, preset) {
   // name: <preset>-<YYYY-MM-DD>[-n].<ext>, editable until the file is saved or shared
   const n = res.files.length, ext = res.files[0].ext;
   out = { files: res.files, ext, fallback: defaultStem(preset) };
-  $('nameBox').hidden = false; $('shareMsg').hidden = true;
+  $('nameBox').hidden = false; $('shareMsg').textContent = '';
   $('fileName').value = out.fallback;
   $('fileExt').textContent = n > 1 ? `-1.${ext} … -${n}.${ext}` : `.${ext}`;
 
@@ -509,7 +569,8 @@ function showResult(res, preset) {
 }
 
 $('go').onclick = async () => {
-  if (!pages.length) return;
+  if (!pages.length || $('busy').classList.contains('on')) return;
+  let shown = false;
   busy(true, 'Starting…', true);
   try {
     const preset = PRESETS.find(p => p.id === $('preset').value);
@@ -520,17 +581,20 @@ $('go').onclick = async () => {
       minB, maxB, startDpi: preset.dpi || 200, presetQ: preset.q,
     }, text => busy(true, text, true));
     showResult(res, preset);
+    shown = true;
   }
-  catch (e) { if (!(e instanceof Cancelled)) { console.error(e); alertMsg('Something went wrong: ' + e.message); } }
+  catch (e) { if (!(e instanceof Cancelled)) { console.error(e); alertMsg('Something went wrong: ' + e.message); shown = true; } }
   stopWorker();
   busy(false);
+  // the result (or what went wrong) takes the focus: its heading, described by the result line
+  if (shown) $('resTitle').focus();
 };
 
 // The worker needs OffscreenCanvas with a 2D context (Chrome 69, Safari 16.4) and module
 // workers (Chrome 80, Safari 15).
 if (!('OffscreenCanvas' in window) || !('Worker' in window)) {
   note('This browser is too old for the scanner. It needs Chrome or Edge 80 or later, or Safari 16.4 or later.');
-  $('file').disabled = true; $('camBtn').disabled = true;
+  $('file').disabled = true; $('fileBtn').disabled = true; $('camBtn').disabled = true;
 }
 
 /* ---------- settings UI ---------- */
@@ -556,6 +620,13 @@ const fitHints = { fill:'Stretches each photo to a full A4 page. Best for A4 pap
   card:'Prints cards at real ID-card size, two per page (e.g. Aadhaar front and back on one sheet).' };
 document.querySelectorAll('input[name=fit]').forEach(r => r.onchange = () => { $('fitHint').textContent = fitHints[radio('fit')]; $('orientBox').style.display = radio('fit') === 'card' ? 'none' : ''; });
 $('fitHint').textContent = fitHints.fill;
+// The focus ring of the segmented options: :focus-visible, plus .kbd while they are used with
+// the keyboard, because WebKit doesn't count the focus an arrow key moves as :focus-visible.
+document.querySelectorAll('.seg').forEach(seg => {
+  seg.addEventListener('keydown', () => seg.classList.add('kbd'));
+  seg.addEventListener('pointerdown', () => seg.classList.remove('kbd'));
+  seg.addEventListener('focusout', e => { if (!seg.contains(e.relatedTarget)) seg.classList.remove('kbd'); });
+});
 
 /* ---------- launch shortcuts: ?preset=<id>&fit=<fill|keep|card> ---------- */
 {

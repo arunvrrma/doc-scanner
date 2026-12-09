@@ -8,6 +8,7 @@
 <title>Scan to A4</title>
 <meta name="description" content="Offline document scanner: photos to clean A4 PDF or JPG sized for Indian upload portals. Your photos never leave this device unless you share them.">
 <meta name="theme-color" content="#1f6feb">
+<meta name="color-scheme" content="light dark">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -33,17 +34,17 @@
     <div id="drop">
       <div class="row centered">
         <button type="button" id="camBtn" class="primary">Take photos</button>
-        <label class="btn primary" for="file">Choose photos</label>
+        <button type="button" id="fileBtn" class="primary">Choose photos</button>
       </div>
       <input id="file" type="file" accept="image/*" multiple hidden>
       <div id="camHelp" class="mt8" hidden>
         <p id="camHelpText" class="bad"></p>
-        <label class="btn" for="camFile" id="camFileLbl">Take or choose a photo</label>
+        <button type="button" id="camFileBtn" aria-describedby="camHelpText">Take or choose a photo</button>
         <input id="camFile" type="file" accept="image/*" capture="environment" hidden>
       </div>
       <div class="muted mt8">One photo per page. Shoot on a dark surface in good light for the best automatic edges.</div>
     </div>
-    <p id="msg" class="bad" role="status" hidden></p>
+    <p id="msg" class="bad" role="status"></p>
     <div id="checkBar" hidden><span id="checkText"></span><button type="button" id="checkAll">All edges OK</button></div>
     <ol id="pages" aria-label="Pages"></ol>
     <div id="undoBar" hidden><span id="undoText"></span><button type="button" id="undoBtn" aria-describedby="undoText">Undo</button></div>
@@ -54,25 +55,25 @@
   <section class="card">
     <h2>2. Choose the look and size</h2>
     <div class="field">
-      <span class="lbl">Upload requirement</span>
+      <label class="lbl" for="preset">Upload requirement</label>
       <select id="preset"></select>
       <div id="presetHint" class="muted mt4"></div>
       <div id="presetSource" class="muted mt4"></div>
       <div id="customBox" class="row mt6" hidden>
-        Min <input id="cMin" type="number" min="0" value="0"> KB &nbsp; Max <input id="cMax" type="number" min="10" value="500"> KB
+        <label for="cMin">Min</label> <input id="cMin" type="number" min="0" value="0" aria-describedby="cUnit"> KB &nbsp; <label for="cMax">Max</label> <input id="cMax" type="number" min="10" value="500" aria-describedby="cUnit"> KB<span id="cUnit" hidden>in KB</span>
       </div>
     </div>
     <div class="field">
-      <span class="lbl">Look</span>
-      <div class="seg" id="look">
+      <span class="lbl" id="lookLbl">Look</span>
+      <div class="seg" id="look" role="radiogroup" aria-labelledby="lookLbl">
         <label><input type="radio" name="look" value="bw" checked><span>Black &amp; white</span></label>
         <label><input type="radio" name="look" value="grey"><span>Greyscale</span></label>
         <label><input type="radio" name="look" value="colour"><span>Colour</span></label>
       </div>
     </div>
     <div class="field">
-      <span class="lbl">Placement on A4</span>
-      <div class="seg" id="fit">
+      <span class="lbl" id="fitLbl">Placement on A4</span>
+      <div class="seg" id="fit" role="radiogroup" aria-labelledby="fitLbl">
         <label><input type="radio" name="fit" value="fill" checked><span>Fill page</span></label>
         <label><input type="radio" name="fit" value="keep"><span>Keep shape</span></label>
         <label><input type="radio" name="fit" value="card"><span>ID card size</span></label>
@@ -80,16 +81,16 @@
       <div class="muted mt4" id="fitHint"></div>
     </div>
     <div class="field" id="orientBox">
-      <span class="lbl">Page orientation</span>
-      <div class="seg" id="orient">
+      <span class="lbl" id="orientLbl">Page orientation</span>
+      <div class="seg" id="orient" role="radiogroup" aria-labelledby="orientLbl">
         <label><input type="radio" name="orient" value="port" checked><span>Portrait</span></label>
         <label><input type="radio" name="orient" value="land"><span>Landscape</span></label>
         <label><input type="radio" name="orient" value="auto"><span>Match photo</span></label>
       </div>
     </div>
     <div class="field">
-      <span class="lbl">File type</span>
-      <div class="seg" id="fmt">
+      <span class="lbl" id="fmtLbl">File type</span>
+      <div class="seg" id="fmt" role="radiogroup" aria-labelledby="fmtLbl">
         <label><input type="radio" name="fmt" value="pdf" checked><span>PDF</span></label>
         <label><input type="radio" name="fmt" value="jpg"><span>JPG</span></label>
       </div>
@@ -98,14 +99,14 @@
   </section>
 
   <section class="card" id="result" hidden>
-    <h2>3. Your scan</h2>
-    <div id="resInfo"></div>
+    <h2 id="resTitle" tabindex="-1" aria-describedby="resInfo">3. Your scan</h2>
+    <div id="resInfo" role="status"></div>
     <div id="nameBox" class="field">
       <label class="lbl" for="fileName">File name</label>
       <div class="nameRow"><input id="fileName" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"><span id="fileExt" class="muted"></span></div>
     </div>
     <div id="resFiles" class="row my10"></div>
-    <p id="shareMsg" class="bad" role="status" hidden></p>
+    <p id="shareMsg" class="bad" role="status"></p>
     <p class="muted">Your photos never leave this device unless you share them. Share hands the file to the app you pick, and that app's privacy rules apply from then on.</p>
     <div id="resPreview"></div>
   </section>
@@ -113,9 +114,9 @@
   <p class="muted center">Install it from the browser menu ("Add to Home screen" or "Install app") to use it offline.</p>
 </main>
 
-<div id="editor">
-  <div class="hint">Drag the four corners onto the document's edges.</div>
-  <div id="edWrap"><canvas id="edCanvas"></canvas><canvas id="loupe" width="110" height="110"></canvas></div>
+<div id="editor" role="dialog" aria-modal="true" aria-label="Corners" aria-describedby="edHint">
+  <p class="hint" id="edHint">Drag the four corners onto the document's edges. With a keyboard: Tab to a corner, then the arrow keys move it (with Shift, further). Escape cancels.</p>
+  <div id="edWrap"><canvas id="edCanvas" role="img" aria-label="The photo, with the document outlined"></canvas><canvas id="loupe" width="110" height="110" aria-hidden="true"></canvas></div>
   <div id="edBar">
     <button type="button" id="edAuto">Auto-detect</button>
     <button type="button" id="edFull">Whole photo</button>
@@ -127,7 +128,7 @@
 <div id="camera" role="dialog" aria-modal="true" aria-label="Camera" tabindex="-1" hidden>
   <div id="camView">
     <video id="camVideo" muted playsinline></video>
-    <canvas id="camOutline"></canvas>
+    <canvas id="camOutline" aria-hidden="true"></canvas>
     <p id="camMsg" role="status" hidden></p>
   </div>
   <div id="camCount" class="hint" role="status">No pages yet</div>
@@ -137,7 +138,7 @@
     <button type="button" id="camDone" class="primary">Done</button>
   </div>
 </div>
-<div id="busy"><div class="busyBox"><span id="busyText">Working…</span><button type="button" id="cancel" hidden>Cancel</button></div></div>
+<div id="busy"><div class="busyBox"><span id="busyText" role="status"></span><button type="button" id="cancel" hidden>Cancel</button></div></div>
 
 <div id="update" role="status" hidden><span>An update is ready.</span><button type="button" id="updateBtn" class="primary">Reload</button></div>
 </body>

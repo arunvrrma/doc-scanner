@@ -6,6 +6,7 @@
 // pagehide.
 import { detectQuad } from './detect.js';
 import { fullQuad } from './geometry.js';
+import { cover } from './ui.js';
 
 const OUTLINE_SIDE = 400;   // longest side of the frame the live outline is detected on
 const OUTLINE_EVERY = 150;  // ms between outline detections (about 6 fps at most)
@@ -36,10 +37,12 @@ function explain(err) {
   }
 }
 
-/** Shows the explanation and the file input that opens the camera app instead. */
+/** Shows the explanation and the button for the file input that opens the camera app instead.
+ *  The button takes the focus; the explanation is its description. */
 function offerFileInput(err) {
   $('camHelpText').textContent = explain(err) + ' You can still take a photo with the camera app or choose one.';
   $('camHelp').hidden = false;
+  $('camFileBtn').focus();
 }
 
 /**
@@ -56,6 +59,7 @@ export function openCamera(o) {
   opener = document.activeElement;
   $('camHelp').hidden = true;
   $('camera').hidden = false;
+  cover('camera', true);
   count();
   $('camera').focus(); // the shutter takes focus once the camera is running
   start();
@@ -68,6 +72,7 @@ export function closeCamera() {
   stop();
   opts = null; shots = [];
   $('camera').hidden = true;
+  cover('camera', false);
   camMsg('');
   if (opener && opener.focus) opener.focus();
   opener = null;

@@ -283,13 +283,13 @@ test('Retake when the camera is blocked: the file input replaces that page', asy
   await addPhotos(page, ['page1', 'page2']);
   await btn(page, 'Retake page 2').click();
   await expect(page.locator('#camHelp')).toBeVisible();
-  await expect(page.locator('#camFileLbl')).toHaveText('Take or choose a photo for page 2');
+  await expect(page.locator('#camFileBtn')).toHaveText('Take or choose a photo for page 2');
 
   await page.setInputFiles('#camFile', fx('card-front'));
   await expect.poll(() => names(page)).toEqual(['page1.jpg', 'card-front.jpg']);
   await idle(page);
   await expect(page.locator('#pages .page.check')).toHaveCount(0); // chosen, not shot in the app
-  await expect(page.locator('#camFileLbl')).toHaveText('Take or choose a photo');
+  await expect(page.locator('#camFileBtn')).toHaveText('Take or choose a photo');
 
   // afterwards the same input adds pages again
   await page.setInputFiles('#camFile', fx('card-back'));
