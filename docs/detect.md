@@ -207,7 +207,9 @@ The golden tests photograph a synthetic page and card and use the automatic corn
 more accurate detector changes their output. In Chromium 55 of the 58 cases pass unchanged
 (file sizes within the existing tolerance, though most outputs moved by a few percent because
 the crop is no longer 0.2% to 0.4% too tight). Three cases changed outside the tolerance and
-were re-recorded (only those three lines of `tests/golden/chromium.json`):
+were re-recorded (only those three lines of `tests/golden/chromium.json`). WebKit failed on
+exactly the same three cases with the same new geometry, so the same three lines of
+`tests/golden/webkit.json` were re-recorded from the CI output:
 
 - `cards-colour-pdf` and `card-keep-match-bw-pdf`: the old detector cut the orange header off
   the card photos, so the card's aspect ratio was 1.82 (true 1.49) and the output 1011 x 555
