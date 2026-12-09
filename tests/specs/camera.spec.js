@@ -3,11 +3,16 @@
 const { test, expect } = require('@playwright/test');
 const { fx, watch, idle, setOptions, createScan, pdfFacts } = require('../helpers/app');
 
+// The stubs below patch MediaDevices.prototype, not navigator.mediaDevices itself. In WebKit
+// a stub set on navigator.mediaDevices was sometimes not the one the app called: the app
+// reached the real getUserMedia (denied in CI) while the stub counted no calls. The likely
+// cause is a new wrapper object for navigator.mediaDevices, which loses own properties.
+
 /** Records every stream the app opens, and the constraints it asked for. */
 const recordStreams = page => page.addInitScript(() => {
   window.__streams = []; window.__constraints = [];
-  const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-  navigator.mediaDevices.getUserMedia = async c => { window.__constraints.push(c); const s = await gum(c); window.__streams.push(s); return s; };
+  const gum = MediaDevices.prototype.getUserMedia;
+  MediaDevices.prototype.getUserMedia = async function (c) { window.__constraints.push(c); const s = await gum.call(this, c); window.__streams.push(s); return s; };
 });
 const liveTracks = page => page.evaluate(() => window.__streams.flatMap(s => s.getTracks()).filter(t => t.readyState === 'live').length);
 const setHidden = (page, hidden) => page.evaluate(h => {
@@ -159,7 +164,9 @@ test.describe('with the fake camera', () => {
 test('the live outline finds the sheet in the frame', async ({ page, context, baseURL }) => {
   const w = await watch(context, new URL(baseURL).origin);
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
+    window.__fakeCam = { installed: false, calls: 0, error: null };
+    MediaDevices.prototype.getUserMedia = async () => {
+      window.__fakeCam.calls++;
       const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
       const x = c.getContext('2d');
       const draw = () => {
@@ -169,15 +176,20 @@ test('the live outline finds the sheet in the frame', async ({ page, context, ba
         x.closePath(); x.fill();
       };
       draw(); setInterval(draw, 100);
-      return c.captureStream(10);
+      try { return c.captureStream(10); } catch (e) { window.__fakeCam.error = String(e); throw e; }
     };
+    window.__fakeCam.installed = true;
   });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto('./');
+  const state = () => page.evaluate(() => ({ fakeCam: window.__fakeCam, msg: document.getElementById('camMsg').textContent, help: document.getElementById('camHelp').hidden ? null : document.getElementById('camHelpText').textContent, gum: typeof navigator.mediaDevices?.getUserMedia }));
   await page.click('#camBtn');
-  await expect(page.locator('#camera')).toBeVisible();
-  const state = () => page.evaluate(() => ({ msg: document.getElementById('camMsg').textContent, help: document.getElementById('camHelpText').textContent, gum: typeof navigator.mediaDevices?.getUserMedia }));
+  // The viewfinder opens at once; it closes again, showing #camHelp, only if the camera can't
+  // start. Wait for either, so a failure says why instead of timing out on "hidden".
+  await page.waitForFunction(() => !document.getElementById('camera').hidden || !document.getElementById('camHelp').hidden, null, { timeout: 30_000 })
+    .catch(async e => { throw new Error(`${e.message}\nstate: ${JSON.stringify(await state())}\nerrors: ${JSON.stringify(errors)}`); });
+  if (await page.locator('#camera').isHidden()) throw new Error(`the viewfinder closed: ${JSON.stringify(await state())}\nerrors: ${JSON.stringify(errors)}`);
   await expect(page.locator('#camShutter'), JSON.stringify({ errors })).toBeEnabled({ timeout: 15_000 }).catch(async e => {
     throw new Error(`${e.message}\nstate: ${JSON.stringify(await state())}\nerrors: ${JSON.stringify(errors)}`);
   });
@@ -199,7 +211,7 @@ test('the live outline finds the sheet in the frame', async ({ page, context, ba
 
 test.describe('when the camera cannot start', () => {
   const denyWith = (page, name) => page.addInitScript(n => {
-    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no camera here', n));
+    MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('no camera here', n));
   }, name);
 
   test('permission denied: explains it and offers the camera app through the file input', async ({ page, context, baseURL }) => {
