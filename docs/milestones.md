@@ -608,3 +608,32 @@ Accept when: no open issues of severity high or above.
   the list with 10 pages); Retake through the camera app; the corner check on every page; and
   on a desktop (Windows Edge) the webcam path: "Take photos with the webcam" is the main
   button and there is no Take photo button.
+- 2026-12-09 **Edge detection** (follow-up: the phone's camera app is now the main way to
+  take photos, so detection runs on the finished photo and decides scan quality). Measured
+  first, before any change: `tests/specs/detect.spec.js` and `tests/helpers/scenes.js` draw 25
+  synthetic scenes with known corners (low contrast, shadows, clutter, tiles, 35 degrees of
+  roll and tilt, a thumb on an edge or corner, a page filling or leaving the frame, a coloured
+  ID card, JPEG noise) plus random ones; `docs/detect.md` has the method and every number.
+  The old detector (`detectQuad`) had 13 of 23 findable pages within 2% of the diagonal, and
+  returned every miss as if sure; on 60 random scenes it had 17 right. New `js/edges.js`
+  (`detectDocument`, worker only; the live outline still uses the unchanged `detectQuad`):
+  512 px working copy with colour planes, closing to drop text, Hough lines, quads scored by
+  edge support, each side refined on the full-size photo. After: 22 of 23 within 2% (errors
+  about 0.2%, the corners are inset a hair on purpose), the one miss
+  (`low_contrast_shadow`) says it is not sure, a page running out of the frame and an empty
+  table fall back to the whole frame; 53 of 60 random scenes right, 2 sure and wrong. The
+  worker's `load` returns `{quad, confident}` and `main.js` stores `confident` on the page
+  (false means the whole-frame fallback or a guess between two readings). Ten-page scan:
+  +5.7% (black & white) and +4.6% (colour) time against `main`, peak renderer 264 MB.
+  `sw.js` is `v12`. Chromium: all tests pass; three golden cases were re-recorded
+  (`cards-colour-pdf`, `card-keep-match-bw-pdf`, `custom-bw-jpg`) because the old corners
+  were wrong (the card photos' header band was cut off: 8% to 12% of the diagonal) or 0.3% too
+  tight; the other 55 are unchanged. Deviations: 512 px, not 800 to 1000, to stay within the
+  time budget (800 px gave no better result in a 40-scene check); area floor 10%, not 15%.
+  The benchmark is synthetic: it says nothing sure about real photos.
+  **Owner to test:** real documents on real tables (dark desk, light table, wood, a patterned
+  cloth, a thumb on the page, a shadow from the phone) from the phone's camera app: does the
+  outline sit on the page, and does "Not sure about the edges" appear when it is wrong? Please
+  file photos where it is wrong as issues (as files you are happy to share), because real
+  accuracy is not known until then. Also: a 10-page scan on a low-memory phone for the extra
+  45 ms a photo (more on a phone); iPhone Safari home-screen app (WebKit ran in CI only).
