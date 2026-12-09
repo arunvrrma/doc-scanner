@@ -37,6 +37,10 @@ It is published at **https://arunvrrma.github.io/doc-scanner/**.
    them, with a magnifier. JPEG and PNG photos work everywhere. HEIC (HEIF) photos open
    only in browsers that can decode them; when one can't be opened, the app says so and
    suggests saving JPEG instead.
+   Each page is a card: move it earlier or later (or drag it by its grip; with the grip
+   focused, the arrow keys, Home and End move it), rotate it, retake it with the camera, or
+   delete it (Undo brings deleted pages back). Pages taken with the camera show **Edges OK**
+   to confirm the detected corners in one tap.
 2. **Pick an upload requirement, a look and a placement.**
    - Looks: Black & white, Greyscale or Colour. All three remove shadows.
    - Placement: Fill page, Keep shape, or ID card size (two cards per A4 sheet, for example
@@ -45,6 +49,9 @@ It is published at **https://arunvrrma.github.io/doc-scanner/**.
 3. **Create scan**. Check or change the file name, then **Share** it straight to another
    app, or **Download** it. Share appears where the browser can share files (and is then
    the main button); Download is always there.
+
+The app works with a keyboard and a screen reader, and follows the system's light or dark
+setting (scan previews stay on white).
 
 ## Presets
 
