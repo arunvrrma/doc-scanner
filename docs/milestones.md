@@ -287,7 +287,10 @@ Playwright smoke test against the live URL passes (offline, no third-party reque
 Goal: proven on real devices.
 
 - [ ] The owner runs the test list below on Android, iPhone and Windows and files issues.
-- [ ] Fix the issues. Tag `v1.0.0`. Write the release notes.
+      **Deferred by the owner's decision on 2026-12-09:** 1.0.0 is released first, and the
+      phone round continues afterwards. Issues found become fixes or enhancements.
+- [x] Tag `v1.0.0`. Write the release notes (the GitHub release, and "Known gaps in 1.0.0"
+      in the README).
 
 **Phone test list:**
 - install on all three platforms;
@@ -637,3 +640,9 @@ Accept when: no open issues of severity high or above.
   file photos where it is wrong as issues (as files you are happy to share), because real
   accuracy is not known until then. Also: a 10-page scan on a low-memory phone for the extra
   45 ms a photo (more on a phone); iPhone Safari home-screen app (WebKit ran in CI only).
+- 2026-12-09 **M9 / 1.0.0 released** at the owner's request, before the phone test round.
+  The tag is on the `main` commit that was live at the time and passed CI; `sw.js` is `v12`.
+  No app file changed in this milestone, only the README status and "Known gaps in 1.0.0",
+  and this file. The phone test list above is still open and the "Accept when" line of M9
+  (no open high-severity issues) is not yet shown: development reopens when the owner finds
+  issues or asks for enhancements.
