@@ -192,8 +192,9 @@ test.describe('with the fake camera', () => {
 
   const recordStreams = page => page.addInitScript(() => {
     window.__streams = [];
-    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = async c => { const s = await gum(c); window.__streams.push(s); return s; };
+    // on the prototype, as in camera.spec.js: a stub on navigator.mediaDevices can be lost
+    const gum = MediaDevices.prototype.getUserMedia;
+    MediaDevices.prototype.getUserMedia = async function (c) { const s = await gum.call(this, c); window.__streams.push(s); return s; };
   });
   const liveTracks = page => page.evaluate(() => window.__streams.flatMap(s => s.getTracks()).filter(t => t.readyState === 'live').length);
 
@@ -276,7 +277,7 @@ test.describe('with the fake camera', () => {
 test('Retake when the camera is blocked: the file input replaces that page', async ({ page, context, baseURL }) => {
   const w = await watch(context, new URL(baseURL).origin);
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+    MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'));
   });
   await page.goto('./');
   await addPhotos(page, ['page1', 'page2']);
