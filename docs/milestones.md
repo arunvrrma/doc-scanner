@@ -275,7 +275,7 @@ Goal: publish safely.
 - [x] Size budget in CI: app shell ≤ 100 KB gzipped.
 - [x] `.github/workflows/pages.yml`: on `main` after CI passes, deploy only the app files
       with GitHub's official Pages upload and deploy actions.
-- [ ] `main` is protected (CI required, no force pushes), if M0 couldn't do it on a private
+- [x] `main` is protected (CI required, no force pushes), if M0 couldn't do it on a private
       repository.
 - [x] **Owner:** make the repository public, set Pages → Source to GitHub Actions, and
       enforce HTTPS.
@@ -545,8 +545,10 @@ Accept when: no open issues of severity high or above.
   (merge of the M8 pull request, `sw.js` `v9`) passed: gate, deploy, and the live smoke test
   on Chromium and WebKit against `https://arunvrrma.github.io/doc-scanner/` (service worker
   precaches every file, offline reload, a scan, no request outside the origin). The deployed
-  site has the app files only; the tests, docs and workflows return 404. Open: branch
-  protection on `main` (the box above), which the owner sets now that the repository is public.
+  site has the app files only; the tests, docs and workflows return 404. `main` is
+  protected: the checks `lint`, `gitleaks`, `test (chromium)`, `test (webkit)` and
+  `perf (chromium)` must pass and the branch be up to date, administrators included, with no
+  force pushes and no deletions (no review is required: there is one owner).
 - 2026-12-09 **Photo quality** (follow-up to M5, after the owner found the in-app camera's
   photos worse than the phone's camera): `takePhoto()` now asks for the largest still size the
   camera reports (`getPhotoCapabilities()`), falls back to plain `takePhoto()` if the camera
@@ -563,6 +565,49 @@ Accept when: no open issues of severity high or above.
   **Owner to test:** the size shown after each shot on your phone, compared with the camera
   app's photo; Camera app on Android and iPhone.
 
+- 2026-12-09 **Native camera first** (follow-up to M5, M6 and M4, after the owner tested on a
+  real phone: the in-app viewfinder's photos are low quality and the phone's own camera app
+  gives the best): on a phone or tablet (`matchMedia('(pointer: coarse)')`; `matchMedia`
+  Chrome 9 / Safari 5.1, the `pointer` media feature Chrome 41 / Safari 9 and its `change`
+  event Safari 14, and `capture` on file inputs Android Chrome 25 / iOS Safari 10 but in no
+  desktop browser, all per MDN browser-compat-data) the primary button is **Take photo**, which
+  opens the camera app through `#camFile` (`capture="environment"`; the old Camera app button,
+  same id `camAppBtn`). The viewfinder button (`camBtn`) becomes a small secondary "Live camera
+  (lower quality)" under the main buttons, with a one-line explanation. On a desktop (fine
+  pointer) the webcam viewfinder stays primary ("Take photos with the webcam") and Take photo
+  is hidden, because browsers ignore `capture` there. Once there are pages, the primary button
+  reads **Take next page**, and a second **Take next page** sits directly under the page list
+  (phone only); both open the camera app, the focus returns to the button that was used, and
+  `#pagesLive` announces "Page 3 added. Take next page adds another." **Retake** opens the
+  camera app on a phone (the file input is clicked in the tap's own handler, so the browser
+  allows it) and the webcam on a desktop. **Every** added page, from the camera app, from
+  Choose photos and from the viewfinder, is marked for the one-tap corner check (Edges OK,
+  Adjust, All edges OK); an unchecked page still uses its automatic corners, so Create scan
+  never waits. A page with `confident === false` (set by the edge detection, a separate change;
+  `undefined` counts as confident) gets a highlighted card and "Not sure about the edges —
+  please check" until it is confirmed or adjusted. README "Use" and the page hint follow the
+  behaviour. New `tests/specs/native-camera.spec.js` (desktop and phone layouts, both Take next
+  page buttons adding pages through the file chooser, the unchecked scan, checks on chosen
+  photos, the not-sure hint, the layout following a pointer change, real touch emulation on
+  Chromium), a phone retake through the file chooser and a phone keyboard flow, a phone
+  viewfinder test in `camera.spec.js`, and three new axe and target-size states (phone,
+  phone with pages and an unsure page, desktop with pages). The phone mode is simulated with a
+  stubbed `matchMedia` in the tests (Chromium's and WebKit's touch emulation differ). The
+  "not sure" flag is faked by wrapping `Worker` in the test, not by code in the app.
+  CI is green: Chromium 180 tests, WebKit 159 (+21 Chromium-only skipped, no retries),
+  `qpdf --check` on 72 and 70 PDFs, perf (black & white 8.14 s against 8.13 s on `main`, 272 MB
+  peak), lint and gitleaks; the goldens are unchanged. `sw.js` is `v11`. Tested: Chromium and
+  WebKit in CI with scripted file choosers, Chromium's fake camera for the viewfinder. **Not tested on a phone:** the camera app, what it returns,
+  and the layout on real devices. Deviations: no "Take next page" under the list on a
+  desktop (there is no camera app to open); Choose photos is a plain button on a phone, no
+  longer primary; "All edges OK" also confirms pages marked not sure.
+  **Owner to test:** the camera app on Android Chrome and on the iPhone (Safari tab and the
+  home-screen app): that Take photo opens it, and whether Safari returns a JPEG or a HEIC
+  (a HEIC that this iPhone's Safari can't decode shows the HEIC message); the **Take next
+  page** flow with several pages (both buttons, the focus and scroll position after each photo,
+  the list with 10 pages); Retake through the camera app; the corner check on every page; and
+  on a desktop (Windows Edge) the webcam path: "Take photos with the webcam" is the main
+  button and there is no Take photo button.
 - 2026-12-09 **Edge detection** (follow-up: the phone's camera app is now the main way to
   take photos, so detection runs on the finished photo and decides scan quality). Measured
   first, before any change: `tests/specs/detect.spec.js` and `tests/helpers/scenes.js` draw 25

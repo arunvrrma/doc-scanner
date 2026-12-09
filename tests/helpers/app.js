@@ -22,6 +22,33 @@ async function watch(context, origin) {
   return w;
 }
 
+/** Makes the page a phone or tablet for matchMedia: a coarse primary pointer. Works the same on
+ *  Chromium and WebKit (their touch emulation does not agree), and must run before goto(). */
+const asTouch = page => page.addInitScript(() => {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = q => /^\s*\(\s*pointer\s*:\s*coarse\s*\)\s*$/.test(q)
+    ? { matches: true, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }
+    : real(q);
+});
+
+/** Makes the edge detection "not sure" about some pages, without touching the app: wraps Worker
+ *  so that the n-th photo the worker loads reports confident = seq[n] (true, false or
+ *  undefined). Must run before goto(). */
+const confidenceSequence = (page, seq) => page.addInitScript(s => {
+  const Native = window.Worker; let n = 0;
+  window.Worker = class extends Native {
+    set onmessage(fn) {
+      super.onmessage = e => {
+        const v = e.data && e.data.value;
+        if (!v || !v.quad || !v.thumb) return fn.call(this, e); // only the load results
+        const confident = s[n++];
+        return fn.call(this, new MessageEvent('message', { data: { ...e.data, value: { ...v, confident } } }));
+      };
+    }
+    get onmessage() { return super.onmessage; }
+  };
+}, seq);
+
 const idle = page => page.waitForFunction(() => !document.getElementById('busy').classList.contains('on'));
 
 async function addPhotos(page, names) {
@@ -131,4 +158,4 @@ function jfifDensity(buf) {
   return [buf[2 + 2 + 2 + 5 + 2], buf.readUInt16BE(2 + 2 + 2 + 5 + 3), buf.readUInt16BE(2 + 2 + 2 + 5 + 5)];
 }
 
-module.exports = { fx, watch, idle, addPhotos, setOptions, createScan, limits, pdfFacts, pdfMetadataLeaks, jpegSegments, jpegMetadataLeaks, jfifDensity, pdfImageSizes, jpegFrameSize, OUT };
+module.exports = { fx, watch, asTouch, confidenceSequence, idle, addPhotos, setOptions, createScan, limits, pdfFacts, pdfMetadataLeaks, jpegSegments, jpegMetadataLeaks, jfifDensity, pdfImageSizes, jpegFrameSize, OUT };

@@ -32,22 +32,26 @@
   <section class="card">
     <h2>1. Add photos</h2>
     <div id="drop">
-      <div class="row centered">
-        <button type="button" id="camBtn" class="primary">Take photos</button>
+      <div id="addRow" class="row centered">
+        <button type="button" id="camAppBtn" class="primary" hidden>Take photo</button>
+        <button type="button" id="camBtn" class="primary">Take photos with the webcam</button>
         <button type="button" id="fileBtn" class="primary">Choose photos</button>
-        <button type="button" id="camAppBtn">Camera app</button>
       </div>
       <input id="file" type="file" accept="image/*" multiple hidden>
+      <div id="liveRow" class="row centered mt8" hidden>
+        <span id="camNote" class="muted"></span>
+      </div>
       <div id="camHelp" class="mt8" hidden>
         <p id="camHelpText" class="bad"></p>
         <button type="button" id="camFileBtn" aria-describedby="camHelpText">Take or choose a photo</button>
         <input id="camFile" type="file" accept="image/*" capture="environment" hidden>
       </div>
-      <div class="muted mt8">One photo per page. Shoot on a dark surface in good light for the best automatic edges. <b>Camera app</b> opens your phone's own camera for one photo at a time, at its full quality.</div>
+      <div id="addHint" class="muted mt8"></div>
     </div>
     <p id="msg" class="bad" role="status"></p>
     <div id="checkBar" hidden><span id="checkText"></span><button type="button" id="checkAll">All edges OK</button></div>
     <ol id="pages" aria-label="Pages"></ol>
+    <div id="nextRow" hidden><button type="button" id="nextBtn" class="primary">Take next page</button></div>
     <div id="undoBar" hidden><span id="undoText"></span><button type="button" id="undoBtn" aria-describedby="undoText">Undo</button></div>
     <p id="pagesLive" class="sr-only" role="status"></p>
     <p id="gripHelp" hidden>Drag to move this page, or press the arrow keys. Home and End move it to the start or the end.</p>
