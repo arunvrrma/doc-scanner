@@ -1,6 +1,6 @@
 // Cache-first, versioned. Change VERSION whenever any app file changes, and list every app
 // file in FILES: tests/check-sw.js checks both in CI.
-const VERSION = 'v5';
+const VERSION = 'v7';
 const CACHE = 'scan-a4-' + VERSION;
 const FILES = ["./", "index.html", "app.css", "js/main.js", "js/capture.js", "js/presets.js", "js/geometry.js", "js/detect.js", "js/pipeline.worker.js", "js/encode.js", "js/pdf.js", "js/size.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))));

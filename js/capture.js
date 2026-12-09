@@ -13,7 +13,7 @@ const PHOTO_TIMEOUT = 8000; // ms to wait for takePhoto() before using a video f
 
 const $ = id => document.getElementById(id);
 
-let opts = null;      // {onDone(files)} of the open viewfinder, else null
+let opts = null;      // {onDone(files), single, label} of the open viewfinder, else null
 let stream = null, track = null, imageCapture = null;
 let useFrames = false; // takePhoto() failed once: use video frames for the rest of the session
 let gen = 0;          // bumped on every start and stop, so a late getUserMedia is dropped
@@ -42,7 +42,10 @@ function offerFileInput(err) {
   $('camHelp').hidden = false;
 }
 
-/** Opens the viewfinder. onDone(files) gets the photos taken when it closes. */
+/**
+ * Opens the viewfinder. onDone(files) gets the photos taken when it closes. With single, it
+ * closes by itself after one photo (a retake); label is shown until a photo is taken.
+ */
 export function openCamera(o) {
   if (opts) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -122,7 +125,7 @@ const camMsg = m => { $('camMsg').textContent = m; $('camMsg').hidden = !m; };
 
 function count() {
   const n = shots.length;
-  $('camCount').textContent = n ? `${n} page${n > 1 ? 's' : ''} taken` : 'No pages yet';
+  $('camCount').textContent = n ? `${n} page${n > 1 ? 's' : ''} taken` : opts?.label || 'No pages yet';
 }
 
 /* ---------- live outline ---------- */
@@ -200,6 +203,7 @@ async function shoot() {
     if (!opts) return;
     const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
     shots.push(new File([blob], `camera-page-${shots.length + 1}.${ext}`, { type: blob.type || 'image/jpeg' }));
+    if (opts.single) { closeCamera(); return; }
     count();
     camMsg('');
     const view = $('camView'); view.classList.remove('flash'); void view.offsetWidth; view.classList.add('flash');

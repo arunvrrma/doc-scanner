@@ -82,7 +82,7 @@ test('a page rotated in the corner editor comes out turned', async ({ page }, in
   const thumb = page.locator('#pages .page canvas');
   const dims = () => thumb.evaluate(c => [c.width, c.height]);
   const [tw, th] = await dims();
-  await page.click('#pages .page button:has-text("Corners")');
+  await page.click('#pages .page button[data-act=corners]');
   await expect(page.locator('#editor')).toHaveClass(/\bon\b/);
   await page.click('#edRot');
   await page.click('#edDone');
