@@ -17,6 +17,7 @@ const $ = id => document.getElementById(id);
 let opts = null;      // {onDone(files), single, label} of the open viewfinder, else null
 let stream = null, track = null, imageCapture = null;
 let useFrames = false; // takePhoto() failed once: use video frames for the rest of the session
+let stillSize;        // {imageWidth, imageHeight}: the camera's largest still, asked for with takePhoto()
 let gen = 0;          // bumped on every start and stop, so a late getUserMedia is dropped
 let shots = [];       // Files taken in this session
 let timer = 0, small = null, opener = null, torchOn = false;
@@ -55,7 +56,7 @@ export function openCamera(o) {
     offerFileInput({ name: 'Unsupported' });
     return;
   }
-  opts = o; shots = []; useFrames = false;
+  opts = o; shots = []; useFrames = false; stillSize = undefined;
   opener = document.activeElement;
   $('camHelp').hidden = true;
   $('camera').hidden = false;
@@ -96,6 +97,7 @@ async function start() {
   stream = s; track = s.getVideoTracks()[0];
   track.addEventListener('ended', () => { if (track && my === gen) { stop(); camMsg('The camera stopped. Close the camera and open it again.'); } });
   imageCapture = !useFrames && 'ImageCapture' in window ? new ImageCapture(track) : null;
+  stillSize = undefined;
   const v = $('camVideo');
   v.srcObject = s;
   // Not awaited: play() can stay pending until the first frame (seen in WebKit), and the
@@ -105,6 +107,8 @@ async function start() {
   // the torch, only where the camera says it has one
   const caps = track.getCapabilities ? track.getCapabilities() : {};
   torchOn = false;
+  // keep the document in focus as the phone moves, where the camera offers it
+  if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
   $('camTorch').hidden = !caps.torch;
   $('camTorch').setAttribute('aria-pressed', 'false');
   $('camShutter').disabled = false;
@@ -169,21 +173,43 @@ function drawOutline(q) {
 function clearOutline() { const c = $('camOutline'); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 
 /* ---------- taking a photo ---------- */
-// ImageCapture.takePhoto() gives the camera's full still resolution where it exists (Chrome
-// and Edge 60+, Safari 18.4+). Otherwise, or if it fails or hangs, a full video frame is
-// encoded as JPEG. Either way the result is a Blob; nothing full-size is kept here.
+// ImageCapture.takePhoto() gives a still from the sensor, not a video frame (Chrome and Edge
+// 60+, Safari 18.4+). Without settings, phones often return a smaller default size, so the
+// largest size the camera reports is asked for. If that fails, plain takePhoto() is tried;
+// if that fails or hangs too, a full video frame is encoded as JPEG. Either way the result is
+// a Blob; nothing full-size is kept here.
+async function largestStill() {
+  try {
+    const c = await imageCapture.getPhotoCapabilities();
+    const w = c.imageWidth && c.imageWidth.max, h = c.imageHeight && c.imageHeight.max;
+    return w && h ? { imageWidth: w, imageHeight: h } : null;
+  } catch { return null; }
+}
+const timeout = ms => new Promise((_, rej) => setTimeout(() => rej(new Error('takePhoto timed out')), ms));
+async function still() {
+  if (stillSize === undefined) stillSize = await Promise.race([largestStill(), timeout(PHOTO_TIMEOUT).catch(() => null)]);
+  if (stillSize) {
+    try {
+      const blob = await Promise.race([imageCapture.takePhoto(stillSize), timeout(PHOTO_TIMEOUT)]);
+      if (blob && blob.size && /^image\//.test(blob.type)) return blob;
+    } catch { stillSize = null; } // this camera refuses the size: plain takePhoto() below
+  }
+  return Promise.race([imageCapture.takePhoto(), timeout(PHOTO_TIMEOUT)]);
+}
 async function grab() {
   if (imageCapture && !useFrames) {
     try {
-      const blob = await Promise.race([
-        imageCapture.takePhoto(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('takePhoto timed out')), PHOTO_TIMEOUT)),
-      ]);
+      const blob = await still();
       if (blob && blob.size && /^image\//.test(blob.type)) return blob;
     } catch { /* fall through to a video frame */ }
     useFrames = true;
   }
   return frame();
+}
+
+/** "4032 × 3024 px" for a photo just taken, or '' if it can't be read. */
+async function sizeOf(blob) {
+  try { const b = await createImageBitmap(blob); const t = `${b.width} × ${b.height} px`; b.close(); return t; } catch { return ''; }
 }
 
 async function frame() {
@@ -211,6 +237,12 @@ async function shoot() {
     if (opts.single) { closeCamera(); return; }
     count();
     camMsg('');
+    const n = shots.length; // say how big the photo is, so a weak camera shows up at once
+    sizeOf(blob).then(t => {
+      if (!t || !opts || $('camMsg').textContent) return;
+      camMsg(`Photo ${n}: ${t}`);
+      setTimeout(() => { if ($('camMsg').textContent.startsWith(`Photo ${n}:`)) camMsg(''); }, 3000);
+    });
     const view = $('camView'); view.classList.remove('flash'); void view.offsetWidth; view.classList.add('flash');
   } catch {
     if (opts) camMsg('That photo could not be taken. Try again.');

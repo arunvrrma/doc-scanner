@@ -111,6 +111,37 @@ test.describe('with the fake camera', () => {
     expect(await w.cspViolations(page)).toEqual([]);
   });
 
+  // a stubbed still camera: reports a 4000 x 3000 maximum, and a takePhoto() that records what it was asked for
+  const stubStill = (page, { refuseSize = false } = {}) => page.addInitScript(refuse => {
+    window.__asked = [];
+    ImageCapture.prototype.getPhotoCapabilities = async () => ({ imageWidth: { min: 80, max: 4000, step: 1 }, imageHeight: { min: 60, max: 3000, step: 1 } });
+    ImageCapture.prototype.takePhoto = async function (settings) {
+      window.__asked.push(settings || null);
+      if (settings && refuse) throw new DOMException('size not supported', 'UnknownError');
+      const c = new OffscreenCanvas(640, 480); c.getContext('2d').fillRect(0, 0, 640, 480);
+      return c.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
+    };
+  }, refuseSize);
+
+  test('takePhoto() asks for the largest still the camera reports', async ({ page }) => {
+    await stubStill(page);
+    await page.goto('./');
+    await openViewfinder(page);
+    await shoot(page, 1);
+    await shoot(page, 2);
+    expect(await page.evaluate(() => window.__asked)).toEqual([{ imageWidth: 4000, imageHeight: 3000 }, { imageWidth: 4000, imageHeight: 3000 }]);
+    await expect(page.locator('#camMsg')).toContainText('Photo 2: 640 × 480 px');
+  });
+
+  test('a camera that refuses that size still takes a photo with plain takePhoto(), not a video frame', async ({ page }) => {
+    await stubStill(page, { refuseSize: true });
+    await page.goto('./');
+    await openViewfinder(page);
+    await shoot(page, 1);
+    await shoot(page, 2);
+    expect(await page.evaluate(() => window.__asked)).toEqual([{ imageWidth: 4000, imageHeight: 3000 }, null, null]);
+  });
+
   test('falls back to a full video frame when takePhoto fails', async ({ page }) => {
     await page.addInitScript(() => {
       window.__takePhoto = 0;
@@ -123,7 +154,9 @@ test.describe('with the fake camera', () => {
     await openViewfinder(page);
     await shoot(page, 1);
     await shoot(page, 2);
-    expect(await page.evaluate(() => window.__takePhoto)).toBe(1); // not tried again once it failed
+    // the first shot tries the largest size and then plain takePhoto(); neither is tried again
+    expect(await page.evaluate(() => window.__takePhoto)).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => window.__takePhoto)).toBeGreaterThanOrEqual(1);
     const shots = await page.evaluate(() => window.__shots);
     expect(shots.map(s => s.type)).toEqual(['image/jpeg', 'image/jpeg']);
     expect(shots.every(s => s.size > 10_000)).toBe(true);
@@ -156,8 +189,23 @@ test.describe('with the fake camera', () => {
     await expect(torch).toHaveAttribute('aria-pressed', 'true');
     await torch.click();
     await expect(torch).toHaveAttribute('aria-pressed', 'false');
-    expect(await page.evaluate(() => window.__applied)).toEqual([{ advanced: [{ torch: true }] }, { advanced: [{ torch: false }] }]);
+    // the fake camera offers continuous focus, which the viewfinder asks for when it starts
+    expect(await page.evaluate(() => window.__applied)).toEqual([
+      { advanced: [{ focusMode: 'continuous' }] }, { advanced: [{ torch: true }] }, { advanced: [{ torch: false }] },
+    ]);
   });
+});
+
+test('Camera app opens the phone camera through the file input and adds the photo', async ({ page, context, baseURL }) => {
+  const w = await watch(context, new URL(baseURL).origin);
+  await page.goto('./');
+  await expect(page.locator('#camFile')).toHaveAttribute('capture', 'environment');
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('#camAppBtn');
+  await (await chooser).setFiles(fx('page1'));
+  await expect(page.locator('#pages .page')).toHaveCount(1);
+  expect(await w.cspViolations(page)).toEqual([]);
+  expect(w.outsideOrigin()).toEqual([]);
 });
 
 // A synthetic camera: a canvas stream of a white sheet on a dark desk. Runs on every engine.
