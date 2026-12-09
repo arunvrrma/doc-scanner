@@ -5,7 +5,8 @@ into clean A4 PDFs or JPGs, sized for Indian upload portals.
 
 It is published at **https://arunvrrma.github.io/doc-scanner/**.
 
-> Status: in testing before version 1.0.
+> Status: version 1.0.0, the first release. It has been tested in CI on Chromium and WebKit
+> and not yet on a full round of real phones; see "Known gaps" below.
 
 ## Privacy
 
@@ -112,6 +113,19 @@ It needs Chrome or Edge 80 or later, or Safari 16.4 or later (iOS and iPadOS 16.
 - KB limits are applied strictly: the maximum uses 1 KB = 1000 bytes, the minimum uses
   1 KB = 1024 bytes, and both keep a small margin.
 - The real DPI is written into the JPG header.
+
+## Known gaps in 1.0.0
+
+Version 1.0.0 was released before the planned phone test round. Report problems as issues
+on the repository.
+
+- Not yet tested on real phones: the camera app and the JPEG or HEIC it returns, the live
+  viewfinder and torch, dragging pages, Share to Drive, Files, WhatsApp and Gmail, install and
+  shortcuts, and a 10-page colour scan on a low-memory phone.
+- Edge detection was measured on synthetic scenes only. Real accuracy is not known yet; a
+  page the app is unsure about is marked "Not sure about the edges".
+- VoiceOver and TalkBack have not been tried.
+- OCR (searchable PDF), a Hindi interface and saved recent scans are not in 1.0.0.
 
 ## Develop
 
